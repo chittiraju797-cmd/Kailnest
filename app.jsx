@@ -117,6 +117,242 @@ function isActiveAd(pg) {
   return !!(pg && pg.featured);
 }
 
+// ─── Roommate Matching ───────────────────────────────────────────────────────
+const RM_QUESTIONS = [
+  { key: "smoking", label: "🚬 Smoking", options: ["Non-smoker", "Occasionally", "Smoker"] },
+  { key: "food", label: "🍽️ Food", options: ["Veg", "Eggetarian", "Non-veg"] },
+  { key: "sleep", label: "🌙 Sleep schedule", options: ["Early bird", "Night owl"] },
+  { key: "clean", label: "🧹 Cleanliness", options: ["Very tidy", "Average", "Relaxed"] },
+];
+const RM_WEIGHTS = { smoking: 30, food: 25, sleep: 25, clean: 20 };
+
+// Returns 0-100 compatibility, or null if either side has no habits to compare.
+function roommateMatch(mine, theirs) {
+  if (!mine || !theirs) return null;
+  let score = 0, total = 0;
+  RM_QUESTIONS.forEach(q => {
+    const a = mine[q.key], b = theirs[q.key];
+    if (!a || !b) return;
+    total += RM_WEIGHTS[q.key];
+    const d = Math.abs(q.options.indexOf(a) - q.options.indexOf(b));
+    const sim = d === 0 ? 1 : (d === 1 && q.options.length === 3) ? 0.5 : 0;
+    score += RM_WEIGHTS[q.key] * sim;
+  });
+  return total ? Math.round((score / total) * 100) : null;
+}
+
+function RoommateHabitsPicker({ value, onChange }) {
+  const v = value || {};
+  return (
+    <div>
+      {RM_QUESTIONS.map(q => (
+        <div key={q.key} style={{ marginBottom: 10 }}>
+          <div style={{ fontSize: 12, fontWeight: 700, color: "#374151", marginBottom: 5 }}>{q.label}</div>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+            {q.options.map(o => (
+              <button key={o} type="button" onClick={() => onChange({ ...v, [q.key]: v[q.key] === o ? "" : o })} style={{
+                padding: "6px 12px", borderRadius: 20, fontSize: 12, fontWeight: 600, cursor: "pointer",
+                border: v[q.key] === o ? "2px solid #7c3aed" : "1px solid #e5e7eb",
+                background: v[q.key] === o ? "#f5f3ff" : "#f9fafb",
+                color: v[q.key] === o ? "#7c3aed" : "#374151"
+              }}>{o}</button>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function RoommateMatchCard({ pg, user, onUpdateUser }) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(user?.roommatePrefs || {});
+  const [saving, setSaving] = useState(false);
+  const habits = pg.roommateHabits;
+  const hasHabits = habits && RM_QUESTIONS.some(q => habits[q.key]);
+  const match = roommateMatch(user?.roommatePrefs, habits);
+  const matchColor = match === null ? "#6b7280" : match >= 75 ? "#16a34a" : match >= 50 ? "#d97706" : "#dc2626";
+
+  const savePrefs = async () => {
+    setSaving(true);
+    try {
+      if (user?.uid && window.db) {
+        await window.db.collection("users").doc(user.uid).update({ roommatePrefs: draft });
+      }
+      onUpdateUser && onUpdateUser(draft);
+      setEditing(false);
+    } catch (e) {
+      console.log("Roommate prefs save error:", e);
+      alert("Couldn't save your preferences. Please try again.");
+    }
+    setSaving(false);
+  };
+
+  return (
+    <div style={{ background: "#fff", borderRadius: 12, padding: 14, marginBottom: 12, border: "1px solid #ede9fe" }}>
+      <div style={{ fontWeight: 700, marginBottom: 8, color: "#7c3aed" }}>🧑‍🤝‍🧑 Roommate Match</div>
+
+      {hasHabits ? (
+        <div style={{ marginBottom: 10 }}>
+          <div style={{ fontSize: 12, color: "#6b7280", marginBottom: 6 }}>Current roommate's habits</div>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+            {RM_QUESTIONS.filter(q => habits[q.key]).map(q => (
+              <span key={q.key} style={{ background: "#f5f3ff", color: "#6d28d9", borderRadius: 20, padding: "4px 10px", fontSize: 12, fontWeight: 600 }}>{habits[q.key]}</span>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <div style={{ fontSize: 12.5, color: "#6b7280", marginBottom: 10 }}>The owner hasn't added roommate habits yet. Ask them in chat before booking.</div>
+      )}
+
+      {!editing && match !== null && (
+        <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10 }}>
+          <div style={{ fontSize: 30, fontWeight: 800, color: matchColor }}>{match}%</div>
+          <div style={{ fontSize: 12.5, color: "#374151" }}>compatible with your habits</div>
+        </div>
+      )}
+
+      {editing ? (
+        <div>
+          <div style={{ fontSize: 12.5, color: "#374151", marginBottom: 8 }}>Your habits (used only to calculate match %)</div>
+          <RoommateHabitsPicker value={draft} onChange={setDraft} />
+          <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
+            <button onClick={() => setEditing(false)} style={{ flex: 1, padding: "9px", borderRadius: 8, border: "1px solid #e5e7eb", background: "#fff", color: "#6b7280", fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>Cancel</button>
+            <button onClick={savePrefs} disabled={saving} style={{ flex: 1, padding: "9px", borderRadius: 8, border: "none", background: "#7c3aed", color: "#fff", fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>{saving ? "Saving..." : "Save"}</button>
+          </div>
+        </div>
+      ) : (
+        <button onClick={() => { setDraft(user?.roommatePrefs || {}); setEditing(true); }} style={{
+          width: "100%", padding: "9px", borderRadius: 8, border: "1px solid #7c3aed", background: "#fff", color: "#7c3aed", fontSize: 12.5, fontWeight: 700, cursor: "pointer"
+        }}>{user?.roommatePrefs ? "✏️ Edit my habits" : "Set my habits to see match %"}</button>
+      )}
+    </div>
+  );
+}
+
+// ─── Neighborhood Ratings ────────────────────────────────────────────────────
+const NB_CATEGORIES = [
+  { key: "water", label: "💧 Water supply" },
+  { key: "safety", label: "🌙 Night safety" },
+  { key: "transport", label: "🚌 Transport" },
+];
+
+function neighborhoodKey(pg) {
+  const raw = `${pg.city || ""} ${pg.location || ""}`.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  return raw;
+}
+
+function NeighborhoodCard({ pg, user }) {
+  const areaKey = neighborhoodKey(pg);
+  const areaLabel = [pg.location, pg.city].filter(Boolean).join(", ");
+  const [ratings, setRatings] = useState([]);
+  const [loaded, setLoaded] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState({});
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        if (!window.db || !areaKey) { return; }
+        const snap = await window.db.collection("areaRatings").where("areaKey", "==", areaKey).get();
+        if (!cancelled) setRatings(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+      } catch (e) {
+        console.log("Area ratings load error:", e);
+      } finally {
+        if (!cancelled) setLoaded(true);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [areaKey]);
+
+  if (!areaKey) return null;
+
+  const mine = user?.uid ? ratings.find(r => r.uid === user.uid) : null;
+  const avg = (k) => {
+    const vals = ratings.map(r => r[k]).filter(v => typeof v === "number" && v > 0);
+    return vals.length ? vals.reduce((s, v) => s + v, 0) / vals.length : null;
+  };
+  const barColor = (v) => v >= 4 ? "#16a34a" : v >= 3 ? "#d97706" : "#dc2626";
+
+  const submit = async () => {
+    if (!user?.uid) { setError("Please log in to rate this area."); return; }
+    if (!NB_CATEGORIES.every(c => draft[c.key] > 0)) { setError("Please rate all three."); return; }
+    setSaving(true); setError("");
+    try {
+      if (!window.db) { setError("Not connected. Check your internet."); setSaving(false); return; }
+      const doc = {
+        areaKey, area: areaLabel, uid: user.uid,
+        water: draft.water, safety: draft.safety, transport: draft.transport,
+        createdAt: new Date().toISOString(),
+      };
+      // One rating per person per area — rating again replaces the old one.
+      await window.db.collection("areaRatings").doc(`${areaKey}__${user.uid}`).set(doc);
+      setRatings(prev => [{ id: `${areaKey}__${user.uid}`, ...doc }, ...prev.filter(r => r.uid !== user.uid)]);
+      setEditing(false);
+    } catch (e) {
+      console.log("Area rating save error:", e);
+      setError("Couldn't save your rating. Please try again.");
+    }
+    setSaving(false);
+  };
+
+  return (
+    <div style={{ background: "#fff", borderRadius: 12, padding: 14, marginBottom: 12 }}>
+      <div style={{ fontWeight: 700, marginBottom: 2 }}>📍 Neighborhood Ratings</div>
+      <div style={{ fontSize: 12, color: "#6b7280", marginBottom: 10 }}>{areaLabel}</div>
+
+      {NB_CATEGORIES.map(c => {
+        const v = avg(c.key);
+        return (
+          <div key={c.key} style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8 }}>
+            <div style={{ width: 118, fontSize: 12.5, color: "#374151" }}>{c.label}</div>
+            <div style={{ flex: 1, height: 8, background: "#f3f4f6", borderRadius: 4, overflow: "hidden" }}>
+              {v !== null && <div style={{ width: `${(v / 5) * 100}%`, height: "100%", background: barColor(v) }} />}
+            </div>
+            <div style={{ width: 30, textAlign: "right", fontSize: 12.5, fontWeight: 700, color: v !== null ? barColor(v) : "#9ca3af" }}>{v !== null ? v.toFixed(1) : "–"}</div>
+          </div>
+        );
+      })}
+
+      <div style={{ fontSize: 11.5, color: "#9ca3af", marginBottom: 10 }}>
+        {!loaded ? "Loading..." : ratings.length ? `Based on ${ratings.length} rating${ratings.length > 1 ? "s" : ""} from people who know this area` : "No ratings yet. Be the first to rate this area."}
+      </div>
+
+      {editing ? (
+        <div>
+          {NB_CATEGORIES.map(c => (
+            <div key={c.key} style={{ marginBottom: 10 }}>
+              <div style={{ fontSize: 12, fontWeight: 700, color: "#374151", marginBottom: 5 }}>{c.label}</div>
+              <div style={{ display: "flex", gap: 6 }}>
+                {[1, 2, 3, 4, 5].map(n => (
+                  <button key={n} type="button" onClick={() => setDraft(d => ({ ...d, [c.key]: n }))} style={{
+                    flex: 1, padding: "7px 0", borderRadius: 8, fontSize: 13, fontWeight: 700, cursor: "pointer",
+                    border: draft[c.key] === n ? "2px solid #6366f1" : "1px solid #e5e7eb",
+                    background: draft[c.key] === n ? "#eff6ff" : "#f9fafb",
+                    color: draft[c.key] === n ? "#6366f1" : "#374151"
+                  }}>{n}</button>
+                ))}
+              </div>
+            </div>
+          ))}
+          {error && <div style={{ color: "#dc2626", fontSize: 12, marginBottom: 8 }}>{error}</div>}
+          <div style={{ display: "flex", gap: 8 }}>
+            <button onClick={() => { setEditing(false); setError(""); }} style={{ flex: 1, padding: "9px", borderRadius: 8, border: "1px solid #e5e7eb", background: "#fff", color: "#6b7280", fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>Cancel</button>
+            <button onClick={submit} disabled={saving} style={{ flex: 1, padding: "9px", borderRadius: 8, border: "none", background: "#6366f1", color: "#fff", fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>{saving ? "Saving..." : "Submit"}</button>
+          </div>
+        </div>
+      ) : (
+        <button onClick={() => { setDraft(mine ? { water: mine.water, safety: mine.safety, transport: mine.transport } : {}); setError(""); setEditing(true); }} style={{
+          width: "100%", padding: "9px", borderRadius: 8, border: "1px solid #6366f1", background: "#fff", color: "#6366f1", fontSize: 12.5, fontWeight: 700, cursor: "pointer"
+        }}>{mine ? "✏️ Update my rating" : "⭐ Rate this area (1 = poor, 5 = great)"}</button>
+      )}
+    </div>
+  );
+}
+
 // ─── Components ───────────────────────────────────────────────────────────────
 
 function StarRating({ rating }) {
@@ -523,7 +759,6 @@ function ForgotPasswordScreen({ onDone, onBack }) {
 
 // ─── Login / Signup Screen ─────────────────────────────────────────────────────
 function LoginScreen({ onLogin, lang, setLang }) {
-  const [showTerms, setShowTerms] = useState(null);
   const [mode, setMode] = useState("login");
   const [role, setRole] = useState("tenant");
   const [phone, setPhone] = useState("");
@@ -981,12 +1216,10 @@ securityAnswerHash: await hashPassword(securityA.trim().toLowerCase()),
             {step === 1 && (
               <div style={{ textAlign: "center", marginTop: 16, fontSize: 11, color: "#9ca3af", lineHeight: 1.6 }}>
                 By continuing you agree to our{" "}
-                <span onClick={() => setShowTerms("terms")} style={{ color: "#6366f1", fontWeight: 600, cursor: "pointer", textDecoration: "underline" }}>Terms of Service</span> and{" "}
-                <span onClick={() => setShowTerms("privacy")} style={{ color: "#6366f1", fontWeight: 600, cursor: "pointer", textDecoration: "underline" }}>Privacy Policy</span>.
+                <span style={{ color: "#6366f1", fontWeight: 600 }}>Terms of Service</span> and{" "}
+                <span style={{ color: "#6366f1", fontWeight: 600 }}>Privacy Policy</span>.
               </div>
             )}
-
-            {showTerms && <TermsPrivacyModal type={showTerms} onClose={() => setShowTerms(null)} />}
 
             {step === 1 && (
               <div onClick={() => onLogin({ uid: null, name: "Guest", phone: "", role: "guest", provider: "guest", status: "active" })} style={{
@@ -1243,185 +1476,61 @@ function BroadcastsModal({ onClose }) {
   );
 }
 
-// ─── Legal Documents ─────────────────────────────────────────────────────
-// Central registry for every legal/policy document shown via the modal
-// below. Adding a new document = adding one entry here.
-const LEGAL_DOCS = {
-  terms: {
-    icon: "📋", label: "Terms of Service", updated: "Last updated: July 1, 2026 · Effective immediately",
-    sections: [
-      { title: "1. Acceptance", body: "By using Kailnest (kailnest.in), you agree to these Terms. If you do not agree, please do not use the app." },
-      { title: "2. Our Services", body: "Kailnest is a platform for booking PGs, Hotels, Apartments, and Houses. We are only an intermediary and are not directly responsible for the owner-tenant relationship." },
-      { title: "3. User Responsibilities", body: "• Provide accurate information\n• Do not post fake listings or reviews\n• Only one account per person\n• Do not attempt payment fraud" },
-      { title: "4. Bookings & Payments", body: "Once a booking is confirmed, the refund policy applies to cancellations. The platform fee (₹199) is non-refundable. The deposit is settled directly between owner and tenant." },
-      { title: "5. Owner Responsibilities", body: "PG/property owners must provide accurate details, real photos, and correct pricing. Posting fake listings will result in a permanent account ban." },
-      { title: "6. Complaint Resolution", body: "Issues can be raised through the Kailnest complaint system. A response is guaranteed within 48 hours. Unresolved complaints will be escalated." },
-      { title: "7. Limitation of Liability", body: "Kailnest is not liable for owner-tenant disputes. Physical property condition and safety issues are the owner responsibility." },
-      { title: "8. Changes to Terms", body: "You will be notified in the app when Terms change. Continued use means acceptance." },
-    ],
-  },
-  privacy: {
-    icon: "🔒", label: "Privacy Policy", updated: "Last updated: July 1, 2026 · We respect your privacy.",
-    sections: [
-      { title: "1. Information We Collect", body: "• Phone number (for login)\n• Name, address (for booking)\n• Property details (for owners)\n• Payment transaction IDs\n• App usage data (analytics)" },
-      { title: "2. How We Use It", body: "• To send booking confirmations\n• To provide customer support\n• To improve the app\n• To prevent fraud\n• To comply with legal requirements" },
-      { title: "3. Data Sharing", body: "We do not sell your data to third parties. Minimal information is shared for owner-tenant bookings. We provide data to government authorities only if legally required." },
-      { title: "4. Data Security", body: "We use Firebase encryption. Payment data is processed through PCI-DSS compliant processors. We never see your OTP or password." },
-      { title: "5. Your Rights", body: "• You can access your data\n• You can request data deletion\n• You can deactivate your account\nEmail: kailnest5@gmail.com" },
-      { title: "6. Cookies — Summary", body: "The app uses minimal cookies for session management. See our full Cookie Policy for details." },
-      { title: "7. Contact Us", body: "For privacy concerns:\n📧 kailnest5@gmail.com\n🌐 kailnest.in" },
-    ],
-  },
-  ownerAgreement: {
-    icon: "🏠", label: "Owner Agreement", updated: "Last updated: August 1, 2026 · Applies to all property owners listing on Kailnest.",
-    sections: [
-      { title: "1. Who This Applies To", body: "This agreement applies to any individual or entity (\"Owner\") who lists a PG, Hotel, Apartment, House, or For-Sale property on Kailnest." },
-      { title: "2. Listing Accuracy", body: "• Photos, price, deposit, and amenities must reflect the real property\n• Contact number provided must be reachable\n• Availability count must be kept up to date" },
-      { title: "3. Listing Fee", body: "A flat ₹199 fee applies per listing plan (30-day validity). This fee is for platform visibility only and is non-refundable once the listing goes live." },
-      { title: "4. Owner Payments", body: "Rent, deposit, and sale amounts are paid directly by the tenant/buyer to the Owner (via UPI, cash, or bank transfer as agreed between both parties). Kailnest is not a party to this transaction and does not hold or transfer these funds." },
-      { title: "5. Prohibited Conduct", body: "• No fake, duplicate, or already-rented listings\n• No discriminatory conditions (caste, religion, etc.)\n• No circumventing the platform to solicit other owners' tenants" },
-      { title: "6. Verification", body: "Owners may be asked to submit ID proof (Aadhaar/PAN) and bank details for verification badges. False documents result in permanent suspension." },
-      { title: "7. Suspension & Removal", body: "Kailnest may suspend or remove a listing or account for policy violations, repeated complaints, or fraud — with or without prior notice where fraud is suspected." },
-      { title: "8. Liability", body: "Owners are solely responsible for the physical condition, safety, and legal compliance (rental agreements, taxes) of their property. Kailnest is only a discovery/listing platform." },
-      { title: "9. Contact", body: "Owner support: 📧 kailnest5@gmail.com · 📞 7842375842" },
-    ],
-  },
-  cookies: {
-    icon: "🍪", label: "Cookie Policy", updated: "Last updated: August 1, 2026",
-    sections: [
-      { title: "1. What Are Cookies", body: "Cookies are small pieces of data stored on your device to help the app function and remember your preferences." },
-      { title: "2. Cookies We Use", body: "• Session cookies — to keep you logged in\n• Preference cookies — to remember your selected city/language\n• Analytics cookies — anonymized usage data to improve the app" },
-      { title: "3. What We Don't Do", body: "We do not use cookies for third-party advertising or to sell your browsing data." },
-      { title: "4. Managing Cookies", body: "You can clear cookies anytime through your browser settings. Doing so may log you out or reset your saved preferences." },
-      { title: "5. Contact", body: "Questions about cookies: 📧 kailnest5@gmail.com" },
-    ],
-  },
-  copyright: {
-    icon: "©️", label: "Copyright Notice", updated: "Last updated: August 1, 2026",
-    sections: [
-      { title: "1. Ownership", body: "© 2026 Kailnest (kailnest.in). All rights reserved. The Kailnest name, logo, app design, and code are the property of Kailnest and its founder." },
-      { title: "2. User-Submitted Content", body: "Property photos and descriptions remain the property of the Owner who uploaded them. By listing, the Owner grants Kailnest a non-exclusive license to display this content on the platform for the purpose of the listing." },
-      { title: "3. Third-Party Content", body: "Any stock images or icons used are either licensed or used under fair-use/attribution terms." },
-      { title: "4. Reporting Infringement", body: "If you believe content on Kailnest infringes your copyright, email 📧 kailnest5@gmail.com with details and it will be reviewed and removed if valid." },
-    ],
-  },
-  payoutPolicy: {
-    icon: "💰", label: "Owner Payout Policy", updated: "Last updated: August 1, 2026",
-    sections: [
-      { title: "1. How Owners Get Paid", body: "Kailnest does not collect rent, deposit, or sale amounts on behalf of Owners. Tenants/buyers pay Owners directly via UPI, cash, or bank transfer as agreed at the time of booking." },
-      { title: "2. Platform Fee", body: "The only amount Kailnest collects is the flat ₹199 listing fee, paid by the Owner to activate/renew a listing. This is not a commission on rent or sale value." },
-      { title: "3. UPI Details on Listings", body: "Owners may optionally add their UPI ID or QR code so tenants can pay them directly through the app's booking flow. Kailnest does not hold these funds at any point." },
-      { title: "4. Disputes Over Payment", body: "Since payments happen directly between Owner and tenant/buyer, payment disputes are between those two parties. Kailnest can assist by sharing booking records if a complaint is raised." },
-      { title: "5. Future Payouts", body: "A platform-managed payout system (e.g. automatic bank transfer of collected rent) is planned but not yet active. This policy will be updated when that feature launches." },
-    ],
-  },
-  commissionModel: {
-    icon: "📊", label: "Commission & Fee Model", updated: "Last updated: August 1, 2026",
-    sections: [
-      { title: "1. Current Model — Flat Listing Fee", body: "Kailnest currently charges a flat ₹199 fee per listing (valid 30 days), regardless of rent, deposit, or sale price. This is not a percentage commission." },
-      { title: "2. What's Included", body: "• Listing visibility across Kailnest search & city pages\n• Direct WhatsApp/Call enquiries from tenants/buyers\n• Admin-verified badge eligibility" },
-      { title: "3. Optional Boosts", body: "Owners can pay an additional ₹10 for a 7-day \"Ad Boost\" to feature their listing higher in search results." },
-      { title: "4. Referral Rewards", body: "Owners who refer other owners earn ₹199 wallet credit per successful referral, redeemable against future listing fees." },
-      { title: "5. No Hidden Charges", body: "There is no commission deducted from rent, deposit, or sale amount — those are settled entirely between Owner and tenant/buyer." },
-    ],
-  },
-};
-
 function TermsPrivacyModal({ type, onClose }) {
-  const doc = LEGAL_DOCS[type] || LEGAL_DOCS.terms;
+  // type = "terms" | "privacy"
+  const isTerms = type === "terms";
   return (
     <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.55)", zIndex: 2000, display: "flex", alignItems: "flex-end" }}>
       <div style={{ background: "#fff", borderRadius: "22px 22px 0 0", width: "100%", maxHeight: "88vh", display: "flex", flexDirection: "column" }}>
         <div style={{ background: "linear-gradient(135deg, #6366f1, #8b5cf6)", borderRadius: "22px 22px 0 0", padding: "16px 20px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <div style={{ color: "#fff", fontWeight: 800, fontSize: 16 }}>{doc.icon} {doc.label}</div>
+          <div style={{ color: "#fff", fontWeight: 800, fontSize: 16 }}>{isTerms ? "📋 Terms of Service" : "🔒 Privacy Policy"}</div>
           <button onClick={onClose} style={{ background: "rgba(255,255,255,0.2)", border: "none", color: "#fff", borderRadius: 8, padding: "6px 12px", cursor: "pointer", fontWeight: 600 }}>✕ Close</button>
         </div>
         <div style={{ overflowY: "auto", padding: 20, flex: 1 }}>
-          <p style={{ color: "#6b7280", fontSize: 12, marginBottom: 16 }}>{doc.updated}</p>
-          {doc.sections.map(s => (
-            <div key={s.title} style={{ marginBottom: 16 }}>
-              <div style={{ fontWeight: 700, fontSize: 14, color: "#111", marginBottom: 6 }}>{s.title}</div>
-              <div style={{ fontSize: 13, color: "#374151", lineHeight: 1.7, whiteSpace: "pre-line" }}>{s.body}</div>
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ─── Payment History (item 56) ──────────────────────────────────────────
-// Shows the logged-in user's own paymentClaims (listing fees, ad boosts,
-// etc.) with live status. Purely a read view — approvals still happen in
-// the Admin Payments panel.
-function PaymentHistoryModal({ user, onClose }) {
-  const [claims, setClaims] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
-
-  useEffect(() => {
-    const load = async () => {
-      try {
-        if (!window.db || !user?.phone) { setLoading(false); return; }
-        const snap = await window.db.collection("paymentClaims").where("phone", "==", user.phone).get();
-        const data = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-        data.sort((a, b) => new Date(b.claimedAt || 0) - new Date(a.claimedAt || 0));
-        setClaims(data);
-      } catch (e) {
-        console.log("Payment history load error:", e);
-        setError(true);
-      }
-      setLoading(false);
-    };
-    load();
-  }, [user?.phone]);
-
-  const statusStyle = {
-    pending: { bg: "#fef3c7", color: "#92400e", label: "⏳ Pending" },
-    approved: { bg: "#dcfce7", color: "#166534", label: "✅ Approved" },
-    rejected: { bg: "#fee2e2", color: "#991b1b", label: "❌ Rejected" },
-  };
-
-  return (
-    <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.55)", zIndex: 2000, display: "flex", alignItems: "flex-end" }}>
-      <div style={{ background: "#fff", borderRadius: "22px 22px 0 0", width: "100%", maxHeight: "88vh", display: "flex", flexDirection: "column" }}>
-        <div style={{ background: "linear-gradient(135deg, #6366f1, #8b5cf6)", borderRadius: "22px 22px 0 0", padding: "16px 20px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <div style={{ color: "#fff", fontWeight: 800, fontSize: 16 }}>💳 Payment History</div>
-          <button onClick={onClose} style={{ background: "rgba(255,255,255,0.2)", border: "none", color: "#fff", borderRadius: 8, padding: "6px 12px", cursor: "pointer", fontWeight: 600 }}>✕ Close</button>
-        </div>
-        <div style={{ overflowY: "auto", padding: 16, flex: 1 }}>
-          {loading ? (
-            <div style={{ textAlign: "center", padding: 30, color: "#9ca3af", fontSize: 13 }}>Loading…</div>
-          ) : error ? (
-            <div style={{ textAlign: "center", padding: 30, color: "#dc2626", fontSize: 13 }}>⚠️ Couldn't load payment history. Check your internet.</div>
-          ) : claims.length === 0 ? (
-            <div style={{ textAlign: "center", padding: 30, color: "#9ca3af" }}>
-              <div style={{ fontSize: 40 }}>💳</div>
-              <div style={{ fontSize: 14, marginTop: 8 }}>No payments yet</div>
-            </div>
-          ) : (
-            claims.map(c => {
-              const st = statusStyle[c.status] || statusStyle.pending;
-              return (
-                <div key={c.id} style={{ background: "#f9fafb", borderRadius: 12, padding: 14, marginBottom: 10 }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                    <div style={{ fontWeight: 700, fontSize: 14, color: "#111" }}>₹{c.amount} {c.purpose === "ad_boost" ? "· Ad Boost" : "· Listing Fee"}</div>
-                    <span style={{ background: st.bg, color: st.color, fontSize: 11, fontWeight: 700, padding: "3px 8px", borderRadius: 6 }}>{st.label}</span>
-                  </div>
-                  <div style={{ fontSize: 11, color: "#9ca3af", marginTop: 6 }}>{c.claimedAt ? new Date(c.claimedAt).toLocaleString("en-IN") : ""}</div>
-                  {c.razorpayPaymentId && <div style={{ fontSize: 11, color: "#6b7280", marginTop: 2 }}>ID: {c.razorpayPaymentId}</div>}
-                  {c.status === "rejected" && c.rejectReason && (
-                    <div style={{ fontSize: 12, color: "#991b1b", marginTop: 6 }}>Reason: {c.rejectReason}</div>
-                  )}
+          {isTerms ? (
+            <>
+              <p style={{ color: "#6b7280", fontSize: 12, marginBottom: 16 }}>Last updated: July 1, 2026 · Effective immediately</p>
+              {[
+                { title: "1. Acceptance", body: "By using Kailnest (kailnest.in), you agree to these Terms. If you do not agree, please do not use the app." },
+                { title: "2. Our Services", body: "Kailnest is a platform for booking PGs, Hotels, Apartments, and Houses. We are only an intermediary and are not directly responsible for the owner-tenant relationship." },
+                { title: "3. User Responsibilities", body: "• Provide accurate information\n• Do not post fake listings or reviews\n• Only one account per person\n• Do not attempt payment fraud" },
+                { title: "4. Bookings & Payments", body: "Once a booking is confirmed, the refund policy applies to cancellations. The platform fee (₹199) is non-refundable. The deposit is settled directly between owner and tenant." },
+                { title: "5. Owner Responsibilities", body: "PG/property owners must provide accurate details, real photos, and correct pricing. Posting fake listings will result in a permanent account ban." },
+                { title: "6. Complaint Resolution", body: "Issues can be raised through the Kailnest complaint system. A response is guaranteed within 48 hours. Unresolved complaints will be escalated." },
+                { title: "7. Limitation of Liability", body: "Kailnest is not liable for owner-tenant disputes. Physical property condition and safety issues are the owner responsibility." },
+                { title: "8. Changes to Terms", body: "You will be notified in the app when Terms change. Continued use means acceptance." },
+              ].map(s => (
+                <div key={s.title} style={{ marginBottom: 16 }}>
+                  <div style={{ fontWeight: 700, fontSize: 14, color: "#111", marginBottom: 6 }}>{s.title}</div>
+                  <div style={{ fontSize: 13, color: "#374151", lineHeight: 1.7, whiteSpace: "pre-line" }}>{s.body}</div>
                 </div>
-              );
-            })
+              ))}
+            </>
+          ) : (
+            <>
+              <p style={{ color: "#6b7280", fontSize: 12, marginBottom: 16 }}>Last updated: July 1, 2026 · We respect your privacy.</p>
+              {[
+                { title: "1. Information We Collect", body: "• Phone number (for login)\n• Name, address (for booking)\n• Property details (for owners)\n• Payment transaction IDs\n• App usage data (analytics)" },
+                { title: "2. How We Use It", body: "• To send booking confirmations\n• To provide customer support\n• To improve the app\n• To prevent fraud\n• To comply with legal requirements" },
+                { title: "3. Data Sharing", body: "We do not sell your data to third parties. Minimal information is shared for owner-tenant bookings. We provide data to government authorities only if legally required." },
+                { title: "4. Data Security", body: "We use Firebase encryption. Payment data is processed through PCI-DSS compliant processors. We never see your OTP or password." },
+                { title: "5. Your Rights", body: "• You can access your data\n• You can request data deletion\n• You can deactivate your account\nEmail: kailnest5@gmail.com" },
+                { title: "6. Cookies", body: "The app uses minimal cookies, only for session management. Anonymized data is used for analytics." },
+                { title: "7. Contact Us", body: "For privacy concerns:\n📧 kailnest5@gmail.com\n🌐 kailnest.in" },
+              ].map(s => (
+                <div key={s.title} style={{ marginBottom: 16 }}>
+                  <div style={{ fontWeight: 700, fontSize: 14, color: "#111", marginBottom: 6 }}>{s.title}</div>
+                  <div style={{ fontSize: 13, color: "#374151", lineHeight: 1.7, whiteSpace: "pre-line" }}>{s.body}</div>
+                </div>
+              ))}
+            </>
           )}
         </div>
       </div>
     </div>
   );
 }
+
 
 function MediaGallery({ pg, startIndex = 0, onClose }) {
   const media = [
@@ -1483,7 +1592,8 @@ function MediaGallery({ pg, startIndex = 0, onClose }) {
   );
 }
 
-function PGCard({ pg, onView, onBook, isWishlisted, onWishlist }) {
+function PGCard({ pg, onView, onBook, isWishlisted, onWishlist, myPrefs }) {
+  const rmMatch = pg.roommateWanted ? roommateMatch(myPrefs, pg.roommateHabits) : null;
   const availColor = pg.available === 0 ? "#fef2f2" : pg.available <= 2 ? "#fffbeb" : "#f0fdf4";
   const availText = pg.available === 0 ? "#dc2626" : pg.available <= 2 ? "#d97706" : "#16a34a";
 
@@ -1526,7 +1636,7 @@ function PGCard({ pg, onView, onBook, isWishlisted, onWishlist }) {
             position: "absolute", bottom: 10, left: pg.videoUrl ? 90 : 10,
             background: "#7c3aed", color: "#fff", borderRadius: 20,
             padding: "2px 10px", fontSize: 11, fontWeight: 700
-          }}>🧑‍🤝‍🧑 Roommate wanted</div>
+          }}>🧑‍🤝‍🧑 Roommate wanted{rmMatch !== null ? ` · ${rmMatch}% match` : ""}</div>
         )}
         {/* Wishlist Heart Button */}
         <button onClick={(e) => { e.stopPropagation(); onWishlist && onWishlist(pg.id); }} style={{
@@ -1608,7 +1718,7 @@ function PGCard({ pg, onView, onBook, isWishlisted, onWishlist }) {
   );
 }
 
-function PGDetail({ pg, user, onBack, onBook, onChat }) {
+function PGDetail({ pg, user, onBack, onBook, onChat, onUpdateUser }) {
   const [galleryOpen, setGalleryOpen] = useState(false);
   const [galleryStart, setGalleryStart] = useState(0);
   const photoUrls = pg.photoUrls || [];
@@ -1691,41 +1801,6 @@ function PGDetail({ pg, user, onBack, onBook, onChat }) {
   const [contactRequested, setContactRequested] = useState(false);
   const [requestingContact, setRequestingContact] = useState(false);
 
-  // "Booking Request" (item 45) — an owner-approval-based alternative to the
-  // instant Book Now flow. The tenant sends their intended move-in date and
-  // a note; no payment happens here. The owner reviews it (via WhatsApp
-  // nudge + bookingRequests collection) and can confirm the actual booking
-  // with the tenant directly.
-  const [showBookingRequestForm, setShowBookingRequestForm] = useState(false);
-  const [reqMoveIn, setReqMoveIn] = useState("");
-  const [reqNote, setReqNote] = useState("");
-  const [submittingRequest, setSubmittingRequest] = useState(false);
-  const [requestSent, setRequestSent] = useState(false);
-  const minReqDate = new Date().toISOString().split("T")[0];
-
-  const submitBookingRequest = async () => {
-    if (!user) { alert("Please log in to send a booking request."); return; }
-    if (!reqMoveIn) return;
-    setSubmittingRequest(true);
-    try {
-      if (window.db) {
-        await window.db.collection("bookingRequests").add({
-          pgId: String(pg.id), pgName: pg.name,
-          ownerPhone: pg.phone || pg.ownerPhone || "",
-          tenantUid: user?.uid || null, tenantName: user?.name || "A tenant", tenantPhone: user?.phone || "",
-          moveInDate: reqMoveIn, note: reqNote, status: "pending", requestedAt: new Date().toISOString(),
-        });
-      }
-      const ownerPhone = pg.phone || pg.ownerPhone;
-      if (ownerPhone) {
-        const msg = encodeURIComponent(`Hi! ${user?.name || "A tenant"} (via Kailnest${user?.phone ? ", +91" + user.phone : ""}) sent a booking request for "${pg.name}" — move-in: ${reqMoveIn}.${reqNote ? " Note: " + reqNote : ""} Please confirm if this works.`);
-        window.open(`https://wa.me/91${ownerPhone}?text=${msg}`, "_blank");
-      }
-    } catch (e) { console.log("Booking request error:", e); }
-    setSubmittingRequest(false);
-    setRequestSent(true);
-  };
-
   // "Request Contact" — instead of showing the owner's raw phone number to
   // every tenant who views the listing, the tenant asks to be contacted.
   // The owner gets a WhatsApp nudge with the tenant's details and decides
@@ -1782,35 +1857,14 @@ function PGDetail({ pg, user, onBack, onBook, onChat }) {
         background: "linear-gradient(135deg, #6366f1, #8b5cf6)",
         padding: "50px 16px 20px", color: "#fff"
       }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
-          <button onClick={onBack} style={{
-            background: "rgba(255,255,255,0.2)", border: "none", color: "#fff",
-            borderRadius: 8, padding: "6px 12px", fontSize: 13, cursor: "pointer"
-          }}>← Back</button>
-          <button onClick={async () => {
-            const shareData = {
-              title: pg.name,
-              text: `Check out "${pg.name}" in ${pg.location} on Kailnest${pg.category === "Sale" ? ` — ₹${pg.price.toLocaleString()}` : ` — ₹${pg.price.toLocaleString()}/month`}`,
-              url: "https://kailnest.in",
-            };
-            try {
-              if (navigator.share) {
-                await navigator.share(shareData);
-              } else {
-                await navigator.clipboard.writeText(`${shareData.text}\n${shareData.url}`);
-                alert("Link copied! You can now paste and share it.");
-              }
-            } catch (e) { console.log("Share error:", e); }
-          }} style={{
-            background: "rgba(255,255,255,0.2)", border: "none", color: "#fff",
-            borderRadius: 8, padding: "6px 12px", fontSize: 13, cursor: "pointer", fontWeight: 700
-          }}>📤 Share</button>
-        </div>
+        <button onClick={onBack} style={{
+          background: "rgba(255,255,255,0.2)", border: "none", color: "#fff",
+          borderRadius: 8, padding: "6px 12px", fontSize: 13, cursor: "pointer", marginBottom: 12
+        }}>← Back</button>
         <div style={{ fontSize: 22, fontWeight: 800 }}>{pg.name}</div>
         <div style={{ fontSize: 14, opacity: 0.9, marginTop: 4 }}>📍 {pg.location}</div>
         <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
           {pg.verified && <Badge text="✓ Verified" color="rgba(255,255,255,0.2)" textColor="#fff" />}
-          {pg.locationVerified && <Badge text="📍 Location Verified" color="rgba(255,255,255,0.2)" textColor="#fff" />}
           {isActiveAd(pg) && <Badge text="⭐ Featured" color="rgba(255,255,255,0.2)" textColor="#fff" />}
           <Badge text={pg.type} color="rgba(255,255,255,0.2)" textColor="#fff" />
         </div>
@@ -1868,6 +1922,10 @@ function PGDetail({ pg, user, onBack, onBook, onChat }) {
         )}
 
         {galleryOpen && <MediaGallery pg={pg} startIndex={galleryStart} onClose={() => setGalleryOpen(false)} />}
+
+        <NeighborhoodCard pg={pg} user={user} />
+
+        {pg.roommateWanted && <RoommateMatchCard pg={pg} user={user} onUpdateUser={onUpdateUser} />}
 
         {/* Rating & Reviews */}
         <div style={{ background: "#fff", borderRadius: 12, padding: 14, marginBottom: 12 }}>
@@ -2065,39 +2123,6 @@ function PGDetail({ pg, user, onBack, onBook, onChat }) {
             </>
           )}
         </div>
-
-        {/* Booking Request — owner-approval flow, no payment yet */}
-        {pg.category !== "Sale" && pg.available !== 0 && (
-          <div style={{ background: "#fff", borderRadius: 12, padding: 14, marginBottom: 12 }}>
-            {requestSent ? (
-              <div style={{ textAlign: "center", color: "#16a34a", fontSize: 13.5, fontWeight: 600 }}>
-                ✅ Request sent! The owner has been notified on WhatsApp.
-              </div>
-            ) : !showBookingRequestForm ? (
-              <button onClick={() => setShowBookingRequestForm(true)} style={{
-                width: "100%", padding: "11px", background: "#fff", color: "#6366f1",
-                border: "2px solid #6366f1", borderRadius: 10, fontSize: 14, fontWeight: 700, cursor: "pointer"
-              }}>📩 Send Booking Request</button>
-            ) : (
-              <>
-                <div style={{ fontWeight: 700, fontSize: 13.5, marginBottom: 8 }}>📩 Booking Request</div>
-                <div style={{ fontSize: 11.5, color: "#9ca3af", marginBottom: 8 }}>No payment now — the owner reviews and confirms with you directly.</div>
-                <input type="date" min={minReqDate} value={reqMoveIn} onChange={e => setReqMoveIn(e.target.value)} style={{
-                  width: "100%", padding: "10px", borderRadius: 10, border: "1px solid #e5e7eb", fontSize: 13, marginBottom: 8, boxSizing: "border-box"
-                }} />
-                <textarea value={reqNote} onChange={e => setReqNote(e.target.value)} placeholder="Optional note (e.g. duration, number of people)" rows={2} style={{
-                  width: "100%", padding: "10px", borderRadius: 10, border: "1px solid #e5e7eb", fontSize: 13, marginBottom: 8, boxSizing: "border-box", resize: "none", fontFamily: "inherit"
-                }} />
-                <button onClick={submitBookingRequest} disabled={!reqMoveIn || submittingRequest} style={{
-                  width: "100%", padding: "11px",
-                  background: (!reqMoveIn || submittingRequest) ? "#d1d5db" : "#1d4ed8",
-                  color: "#fff", border: "none", borderRadius: 10, fontSize: 13.5, fontWeight: 700,
-                  cursor: (!reqMoveIn || submittingRequest) ? "default" : "pointer"
-                }}>{submittingRequest ? "Sending..." : "Send Request"}</button>
-              </>
-            )}
-          </div>
-        )}
 
         {/* Book Button */}
         <button onClick={() => {
@@ -3003,31 +3028,11 @@ function OwnerListingForm({ onClose, onSave, user }) {
   const [form, setForm] = useState({
     name: "", category: "PG", type: "Boys", location: "", city: "",
     nearBy: "", price: "", deposit: "", total: "", description: "",
-    amenities: [], conditions: "", ownerUpi: user?.upiId || "", roommateWanted: false,
+    amenities: [], conditions: "", ownerUpi: user?.upiId || "", roommateWanted: false, roommateHabits: {},
     phone: user?.phone || "",
   });
   const [photos, setPhotos] = useState([]);
   const [saving, setSaving] = useState(false);
-  const [gettingLocation, setGettingLocation] = useState(false);
-  const [locationError, setLocationError] = useState("");
-
-  const handleVerifyLocation = () => {
-    if (!navigator.geolocation) { setLocationError("Location isn't supported on this device/browser."); return; }
-    setLocationError("");
-    setGettingLocation(true);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setForm(f => ({ ...f, geoLat: pos.coords.latitude, geoLng: pos.coords.longitude, locationVerified: true }));
-        setGettingLocation(false);
-      },
-      (err) => {
-        console.log("Geolocation error:", err);
-        setLocationError("Couldn't get your location. Please allow location access and try again.");
-        setGettingLocation(false);
-      },
-      { enableHighAccuracy: true, timeout: 10000 }
-    );
-  };
 
   const ALL_AMENITIES = ["WiFi", "AC", "Food", "Laundry", "CCTV", "Parking", "RO Water", "Security Guard", "Power Backup", "Gym", "Study Room", "Housekeeping"];
   const SALE_FEATURES = ["Parking", "AC", "CCTV", "Security Guard", "Power Backup", "Gym", "Garden", "Borewell", "Lift"];
@@ -3058,9 +3063,7 @@ function OwnerListingForm({ onClose, onSave, user }) {
       verified: false, featured: false,
       category: form.category,
       roommateWanted: !!form.roommateWanted,
-      geoLat: form.geoLat || null,
-      geoLng: form.geoLng || null,
-      locationVerified: !!form.locationVerified,
+      roommateHabits: form.roommateWanted ? (form.roommateHabits || {}) : {},
     };
     // Save to Firebase
     const id = await FB.saveListing(listing);
@@ -3164,23 +3167,6 @@ function OwnerListingForm({ onClose, onSave, user }) {
 
               <label style={labelStyle}>Nearby Landmark</label>
               <input value={form.nearBy} onChange={e => setForm({...form, nearBy: e.target.value})} placeholder="e.g. Osmania University 1km" style={inputStyle} />
-
-              <label style={labelStyle}>Location Verification (item 68)</label>
-              {form.locationVerified ? (
-                <div style={{ fontSize: 12.5, color: "#166534", background: "#f0fdf4", borderRadius: 10, padding: "10px 12px", marginBottom: 12, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                  <span>📍 GPS location captured ({form.geoLat?.toFixed(4)}, {form.geoLng?.toFixed(4)})</span>
-                  <span onClick={handleVerifyLocation} style={{ color: "#1d4ed8", fontWeight: 700, cursor: "pointer" }}>Redo</span>
-                </div>
-              ) : (
-                <>
-                  {locationError && <div style={{ fontSize: 11.5, color: "#dc2626", marginBottom: 8 }}>⚠️ {locationError}</div>}
-                  <button type="button" onClick={handleVerifyLocation} disabled={gettingLocation} style={{
-                    width: "100%", padding: "10px", marginBottom: 12,
-                    background: "#eff6ff", color: "#1d4ed8", border: "2px dashed #93c5fd", borderRadius: 10,
-                    fontSize: 13, fontWeight: 700, cursor: gettingLocation ? "default" : "pointer"
-                  }}>{gettingLocation ? "Getting location..." : "📍 Verify Location (GPS)"}</button>
-                </>
-              )}
             </>
           ) : step === 2 ? (
             <>
@@ -3228,6 +3214,12 @@ function OwnerListingForm({ onClose, onSave, user }) {
                   <input type="checkbox" checked={!!form.roommateWanted} onChange={e => setForm({...form, roommateWanted: e.target.checked})} />
                   <span style={{ fontSize: 13, color: "#374151" }}>🧑‍🤝‍🧑 Looking for a roommate to share this space</span>
                 </label>
+              )}
+              {form.category !== "Sale" && form.roommateWanted && (
+                <div style={{ background: "#f5f3ff", borderRadius: 12, padding: 12, marginBottom: 12 }}>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: "#7c3aed", marginBottom: 8 }}>Current roommate's habits (helps tenants find a good match)</div>
+                  <RoommateHabitsPicker value={form.roommateHabits} onChange={h => setForm(f => ({ ...f, roommateHabits: h }))} />
+                </div>
               )}
 
               <label style={labelStyle}>Description</label>
@@ -4260,35 +4252,12 @@ function OwnerManagementPanel() {
               </div>
             </div>
 
-            {!o.ownerVerified && (o.aadhaarDocUrl || o.panDocUrl || o.bankDocUrl || o.verificationDocUrl) && (
-              <div style={{ padding: "0 14px 12px", display: "flex", flexWrap: "wrap", gap: 6 }}>
-                {o.aadhaarDocUrl && (
-                  <a href={o.aadhaarDocUrl} target="_blank" rel="noreferrer" style={{
-                    display: "inline-flex", alignItems: "center", gap: 6, fontSize: 11.5, fontWeight: 700,
-                    color: "#1d4ed8", background: "#eff6ff", borderRadius: 8, padding: "6px 10px", textDecoration: "none"
-                  }}>🪪 Aadhaar →</a>
-                )}
-                {o.panDocUrl && (
-                  <a href={o.panDocUrl} target="_blank" rel="noreferrer" style={{
-                    display: "inline-flex", alignItems: "center", gap: 6, fontSize: 11.5, fontWeight: 700,
-                    color: "#1d4ed8", background: "#eff6ff", borderRadius: 8, padding: "6px 10px", textDecoration: "none"
-                  }}>🪪 PAN →</a>
-                )}
-                {o.bankDocUrl && (
-                  <a href={o.bankDocUrl} target="_blank" rel="noreferrer" style={{
-                    display: "inline-flex", alignItems: "center", gap: 6, fontSize: 11.5, fontWeight: 700,
-                    color: "#1d4ed8", background: "#eff6ff", borderRadius: 8, padding: "6px 10px", textDecoration: "none"
-                  }}>🏦 Bank Proof →</a>
-                )}
-                {!o.aadhaarDocUrl && !o.panDocUrl && !o.bankDocUrl && o.verificationDocUrl && (
-                  <a href={o.verificationDocUrl} target="_blank" rel="noreferrer" style={{
-                    display: "inline-flex", alignItems: "center", gap: 6, fontSize: 11.5, fontWeight: 700,
-                    color: "#1d4ed8", background: "#eff6ff", borderRadius: 8, padding: "6px 10px", textDecoration: "none"
-                  }}>🛡️ View submitted ID proof →</a>
-                )}
-                {o.emailVerified && (
-                  <span style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 11.5, fontWeight: 700, color: "#166534", background: "#dcfce7", borderRadius: 8, padding: "6px 10px" }}>📧 Email verified</span>
-                )}
+            {o.verificationDocUrl && !o.ownerVerified && (
+              <div style={{ padding: "0 14px 12px" }}>
+                <a href={o.verificationDocUrl} target="_blank" rel="noreferrer" style={{
+                  display: "inline-flex", alignItems: "center", gap: 6, fontSize: 11.5, fontWeight: 700,
+                  color: "#1d4ed8", background: "#eff6ff", borderRadius: 8, padding: "6px 10px", textDecoration: "none"
+                }}>🛡️ View submitted ID proof →</a>
               </div>
             )}
 
@@ -4322,12 +4291,7 @@ function OwnerManagementPanel() {
                 {(ownerListings[o.id] || []).length === 0 ? (
                   <div style={{ color: "#9ca3af" }}>None</div>
                 ) : ownerListings[o.id].map(l => (
-                  <div key={l.id} style={{ color: "#374151", marginBottom: 4 }}>
-                    • {l.name || l.title || "Listing"} — {l.location || ""}
-                    {l.locationVerified && l.geoLat && l.geoLng && (
-                      <a href={`https://maps.google.com/?q=${l.geoLat},${l.geoLng}`} target="_blank" rel="noreferrer" style={{ marginLeft: 6, color: "#1d4ed8", fontWeight: 700 }}>📍 map</a>
-                    )}
-                  </div>
+                  <div key={l.id} style={{ color: "#374151", marginBottom: 4 }}>• {l.name || l.title || "Listing"} — {l.location || ""}</div>
                 ))}
               </div>
             )}
@@ -4455,13 +4419,6 @@ function AdminListingApproval() {
                 <div>👤 {l.owner || "Unknown"}</div>
                 <div>📸 {(l.photoUrls || []).length} photo(s)</div>
               </div>
-
-              {l.locationVerified && l.geoLat && l.geoLng && (
-                <a href={`https://maps.google.com/?q=${l.geoLat},${l.geoLng}`} target="_blank" rel="noreferrer" style={{
-                  display: "inline-flex", alignItems: "center", gap: 4, fontSize: 11, fontWeight: 700, color: "#1d4ed8",
-                  background: "#eff6ff", borderRadius: 8, padding: "4px 8px", marginTop: 8, textDecoration: "none"
-                }}>📍 View GPS location on map →</a>
-              )}
 
               {l.description && (
                 <div style={{ fontSize: 12, color: "#6b7280", marginTop: 8, lineHeight: 1.4 }}>{l.description}</div>
@@ -5890,8 +5847,7 @@ export default function PGFinderApp() {
   const [showHomeTooltip, setShowHomeTooltip] = useState(false);
   const [selectedCity, setSelectedCity] = useState("All India");
   const [showCityPicker, setShowCityPicker] = useState(false);
-  const [showTerms, setShowTerms] = useState(null); // "terms" | "privacy" | "ownerAgreement" | "cookies" | "copyright" | "payoutPolicy" | "commissionModel" | null
-  const [showPaymentHistory, setShowPaymentHistory] = useState(false);
+  const [showTerms, setShowTerms] = useState(null); // "terms" | "privacy" | null
   const [showBroadcasts, setShowBroadcasts] = useState(false);
   const [hasNewBroadcast, setHasNewBroadcast] = useState(false);
 
@@ -6001,91 +5957,35 @@ export default function PGFinderApp() {
 
   const PLAN_LIMITS = { Basic: 1, Pro: 5, Premium: 20 };
 
-  // Owner "Get Verified" — ID proof upload (Aadhaar/PAN) + Bank proof, so
-  // admins have documents to review before flipping the ownerVerified flag.
-  // Items 63 (Aadhaar), 64 (PAN), 65 (Bank Verification — manual document
-  // review, since no penny-drop/automated bank verification API is set up).
-  const [docPreviews, setDocPreviews] = useState({ aadhaar: null, pan: null, bank: null });
-  const [docUploading, setDocUploading] = useState({ aadhaar: false, pan: false, bank: false });
-  const [docErrors, setDocErrors] = useState({ aadhaar: "", pan: "", bank: "" });
+  // Owner "Get Verified" — ID proof upload (Aadhaar/PAN/etc.) so admins have
+  // something to review before flipping the ownerVerified flag.
+  const [idProofPreview, setIdProofPreview] = useState(null);
+  const [uploadingIdProof, setUploadingIdProof] = useState(false);
+  const [idProofError, setIdProofError] = useState("");
 
-  const DOC_FIELD_MAP = { aadhaar: "aadhaarDocUrl", pan: "panDocUrl", bank: "bankDocUrl" };
-
-  const handleDocUpload = async (docType, e) => {
+  const handleIdProofUpload = async (e) => {
     const file = e.target.files[0];
     if (!file) return;
-    setDocErrors(prev => ({ ...prev, [docType]: "" }));
-    setDocPreviews(prev => ({ ...prev, [docType]: URL.createObjectURL(file) }));
-    if (!window.storage || !user?.uid) {
-      setDocErrors(prev => ({ ...prev, [docType]: "Not connected. Check your internet and try again." }));
-      return;
-    }
-    setDocUploading(prev => ({ ...prev, [docType]: true }));
+    setIdProofError("");
+    setIdProofPreview(URL.createObjectURL(file));
+    if (!window.storage || !user?.uid) { setIdProofError("Not connected. Check your internet and try again."); return; }
+    setUploadingIdProof(true);
     try {
-      const ref = window.storage.ref(`verification/${user.uid}/${docType}_${Date.now()}_${file.name}`);
+      const ref = window.storage.ref(`verification/${user.uid}/${Date.now()}_${file.name}`);
       await ref.put(file);
       const url = await ref.getDownloadURL();
-      const field = DOC_FIELD_MAP[docType];
       await window.db.collection("users").doc(user.uid).update({
-        [field]: url,
+        verificationDocUrl: url,
         verificationRequested: true,
         verificationRequestedAt: new Date().toISOString(),
       });
-      setUser(prev => ({ ...prev, [field]: url, verificationRequested: true }));
+      setUser(prev => ({ ...prev, verificationDocUrl: url, verificationRequested: true }));
     } catch (err) {
-      console.log(`${docType} upload error:`, err);
-      setDocErrors(prev => ({ ...prev, [docType]: "Upload failed. Please try again." }));
+      console.log("ID proof upload error:", err);
+      setIdProofError("Upload failed. Please try again.");
     }
-    setDocUploading(prev => ({ ...prev, [docType]: false }));
+    setUploadingIdProof(false);
   };
-
-  // Email Verification (item 62) — links an email to the phone-authenticated
-  // Firebase user (with an internal random password the user never sees)
-  // and sends Firebase's built-in verification email. Requires Email/Password
-  // sign-in to be enabled once in the Firebase Console for this to work.
-  const [verifyEmail, setVerifyEmail] = useState(user?.email || "");
-  const [sendingEmailVerify, setSendingEmailVerify] = useState(false);
-  const [emailVerifySent, setEmailVerifySent] = useState(false);
-  const [emailVerifyError, setEmailVerifyError] = useState("");
-
-  const handleSendEmailVerification = async () => {
-    if (!verifyEmail || !verifyEmail.includes("@")) { setEmailVerifyError("Enter a valid email address."); return; }
-    setEmailVerifyError("");
-    setSendingEmailVerify(true);
-    try {
-      const currentUser = window.auth?.currentUser;
-      if (!currentUser) throw new Error("Not signed in");
-      const tempPassword = "kn_" + Math.random().toString(36).slice(2) + Date.now();
-      const credential = firebase.auth.EmailAuthProvider.credential(verifyEmail, tempPassword);
-      try {
-        await currentUser.linkWithCredential(credential);
-      } catch (linkErr) {
-        // Email already linked to this account — that's fine, just send the verification email.
-        if (linkErr.code !== "auth/provider-already-linked" && linkErr.code !== "auth/email-already-in-use") throw linkErr;
-      }
-      await currentUser.sendEmailVerification();
-      await window.db.collection("users").doc(user.uid).update({ email: verifyEmail });
-      setUser(prev => ({ ...prev, email: verifyEmail }));
-      setEmailVerifySent(true);
-    } catch (err) {
-      console.log("Email verification error:", err);
-      setEmailVerifyError(err.code === "auth/email-already-in-use" ? "This email is already linked to another account." : "Couldn't send verification email. Please try again.");
-    }
-    setSendingEmailVerify(false);
-  };
-
-  const refreshEmailVerifiedStatus = async () => {
-    try {
-      const currentUser = window.auth?.currentUser;
-      if (!currentUser) return;
-      await currentUser.reload();
-      if (currentUser.emailVerified) {
-        await window.db.collection("users").doc(user.uid).update({ emailVerified: true });
-        setUser(prev => ({ ...prev, emailVerified: true }));
-      }
-    } catch (err) { console.log("Email status refresh error:", err); }
-  };
-
 
   const handleAddListing = () => {
     if (!ownerPlan) {
@@ -6144,16 +6044,8 @@ export default function PGFinderApp() {
     const matchRoommate = !filterRoommate || pg.roommateWanted;
     return matchSearch && matchType && matchGender && matchAC && matchFurnished && matchPrice && matchCity && matchRoommate;
   });
-  // Featured listings (paid ads) first, then most-recently reposted/created
-  // listings (item 50: Repost listing bumps a listing back to the top of
-  // its tier).
-  const sortedFiltered = [...filtered].sort((a, b) => {
-    const featuredDiff = (isActiveAd(b) ? 1 : 0) - (isActiveAd(a) ? 1 : 0);
-    if (featuredDiff !== 0) return featuredDiff;
-    const bDate = new Date(b.repostedAt || b.sortDate || b.createdAt || 0).getTime();
-    const aDate = new Date(a.repostedAt || a.sortDate || a.createdAt || 0).getTime();
-    return bDate - aDate;
-  });
+  // Featured listings (paid ads) first
+  const sortedFiltered = [...filtered].sort((a, b) => (isActiveAd(b) ? 1 : 0) - (isActiveAd(a) ? 1 : 0));
 
   // Whether the app is currently showing the home/search screen with nothing
   // else open on top of it.
@@ -6233,7 +6125,7 @@ export default function PGFinderApp() {
   );
 
   if (selectedPG) return (
-    <PGDetail pg={selectedPG} user={user} onBack={() => setSelectedPG(null)} onBook={pg => { setSelectedPG(null); setBookingPG(pg); }} onChat={pg => setChatPG(pg)} />
+    <PGDetail pg={selectedPG} user={user} onBack={() => setSelectedPG(null)} onBook={pg => { setSelectedPG(null); setBookingPG(pg); }} onChat={pg => setChatPG(pg)} onUpdateUser={prefs => setUser(prev => ({ ...prev, roommatePrefs: prefs }))} />
   );
 
   const dismissVerifiedBanner = async () => {
@@ -6393,7 +6285,7 @@ export default function PGFinderApp() {
                 {/* Featured across all categories */}
                 <div style={{ fontWeight: 800, fontSize: 15, marginBottom: 12 }}>⭐ Featured Listings</div>
                 {[...PGS, ...HOTELS, ...APARTMENTS, ...HOUSES].filter(l => isActiveAd(l)).map(l => (
-                  <PGCard key={l.id} pg={l} onView={setSelectedPG} onBook={setBookingPG} isWishlisted={wishlist.includes(l.id)} onWishlist={toggleWishlist} />
+                  <PGCard key={l.id} pg={l} onView={setSelectedPG} onBook={setBookingPG} isWishlisted={wishlist.includes(l.id)} onWishlist={toggleWishlist} myPrefs={user?.roommatePrefs} />
                 ))}
               </>
             ) : (
@@ -6449,7 +6341,7 @@ export default function PGFinderApp() {
                   </div>
                 ) : (
                   sortedFiltered.map(pg => (
-                    <PGCard key={pg.id} pg={pg} onView={setSelectedPG} onBook={setBookingPG} isWishlisted={wishlist.includes(pg.id)} onWishlist={toggleWishlist} />
+                    <PGCard key={pg.id} pg={pg} onView={setSelectedPG} onBook={setBookingPG} isWishlisted={wishlist.includes(pg.id)} onWishlist={toggleWishlist} myPrefs={user?.roommatePrefs} />
                   ))
                 )}
               </>
@@ -6621,7 +6513,7 @@ export default function PGFinderApp() {
                 .filter(pg => wishlist.includes(pg.id))
                 .map(pg => (
                   <PGCard key={pg.id} pg={pg} onView={setSelectedPG} onBook={setBookingPG}
-                    isWishlisted={true} onWishlist={toggleWishlist} />
+                    isWishlisted={true} onWishlist={toggleWishlist} myPrefs={user?.roommatePrefs} />
                 ))
             )}
           </>
@@ -6677,81 +6569,29 @@ export default function PGFinderApp() {
               </div>
             )}
 
-            {/* Get Verified — Aadhaar / PAN / Bank proof upload (items 63, 64, 65) */}
+            {/* Get Verified — ID proof upload */}
             {user?.role === "owner" && !user?.ownerVerified && (
               <div style={{ background: "#fff", borderRadius: 12, padding: 14, marginBottom: 14, border: "1.5px solid #e5e7eb" }}>
                 <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 4 }}>🛡️ Get Verified</div>
                 {user?.verificationRequested ? (
                   <div style={{ fontSize: 12.5, color: "#92400e", background: "#fffbeb", borderRadius: 8, padding: "8px 10px" }}>
-                    ⏳ Documents submitted — verification pending admin review. You can still add more documents below.
+                    ⏳ ID proof submitted — verification pending admin review.
                   </div>
                 ) : (
-                  <div style={{ fontSize: 12, color: "#6b7280", marginBottom: 10 }}>Upload your documents so tenants can trust your listings with a verified badge.</div>
-                )}
-                {[
-                  { key: "aadhaar", icon: "🪪", label: "Aadhaar Card", field: "aadhaarDocUrl" },
-                  { key: "pan", icon: "🪪", label: "PAN Card", field: "panDocUrl" },
-                  { key: "bank", icon: "🏦", label: "Bank Proof (passbook / cancelled cheque)", field: "bankDocUrl" },
-                ].map(doc => {
-                  const uploadedUrl = user?.[doc.field];
-                  return (
-                    <div key={doc.key} style={{ marginTop: 10 }}>
-                      <div style={{ fontSize: 12.5, fontWeight: 600, color: "#374151", marginBottom: 6 }}>{doc.icon} {doc.label}</div>
-                      {uploadedUrl ? (
-                        <div style={{ fontSize: 12, color: "#16a34a", background: "#f0fdf4", borderRadius: 8, padding: "8px 10px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                          <span>✅ Uploaded</span>
-                          <label style={{ color: "#1d4ed8", cursor: "pointer", fontWeight: 600 }}>
-                            Replace
-                            <input type="file" accept="image/*" onChange={e => handleDocUpload(doc.key, e)} disabled={docUploading[doc.key]} style={{ display: "none" }} />
-                          </label>
-                        </div>
-                      ) : (
-                        <>
-                          {docPreviews[doc.key] && (
-                            <img src={docPreviews[doc.key]} alt={`${doc.label} preview`} style={{ width: 100, height: 70, objectFit: "cover", borderRadius: 8, border: "1px solid #e5e7eb", marginBottom: 6 }} />
-                          )}
-                          {docErrors[doc.key] && <div style={{ fontSize: 11.5, color: "#dc2626", marginBottom: 6 }}>⚠️ {docErrors[doc.key]}</div>}
-                          <label style={{
-                            display: "flex", alignItems: "center", justifyContent: "center", gap: 8, padding: "9px 14px",
-                            background: "#eff6ff", border: "2px dashed #93c5fd", borderRadius: 10,
-                            cursor: "pointer", fontSize: 12.5, color: "#1d4ed8", fontWeight: 600
-                          }}>
-                            {docUploading[doc.key] ? "Uploading..." : `📷 Upload ${doc.label.split(" (")[0]}`}
-                            <input type="file" accept="image/*" onChange={e => handleDocUpload(doc.key, e)} disabled={docUploading[doc.key]} style={{ display: "none" }} />
-                          </label>
-                        </>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-
-            {/* Email Verification (item 62) */}
-            {!user?.emailVerified && (
-              <div style={{ background: "#fff", borderRadius: 12, padding: 14, marginBottom: 14, border: "1.5px solid #e5e7eb" }}>
-                <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 4 }}>📧 Email Verification</div>
-                {emailVerifySent ? (
                   <>
-                    <div style={{ fontSize: 12.5, color: "#166534", background: "#f0fdf4", borderRadius: 8, padding: "8px 10px", marginBottom: 8 }}>
-                      ✅ Verification email sent to {verifyEmail}. Open it and tap the link, then come back and tap below.
-                    </div>
-                    <button onClick={refreshEmailVerifiedStatus} style={{
-                      width: "100%", padding: "9px", background: "#eff6ff", color: "#1d4ed8",
-                      border: "1px solid #bfdbfe", borderRadius: 10, fontSize: 12.5, fontWeight: 700, cursor: "pointer"
-                    }}>🔄 I've verified — refresh status</button>
-                  </>
-                ) : (
-                  <>
-                    <div style={{ fontSize: 12, color: "#6b7280", marginBottom: 8 }}>Add and verify your email for account recovery and important updates.</div>
-                    <input type="email" value={verifyEmail} onChange={e => setVerifyEmail(e.target.value)} placeholder="you@example.com" style={{
-                      width: "100%", padding: "9px 12px", borderRadius: 10, border: "1px solid #e5e7eb", fontSize: 13, marginBottom: 8, boxSizing: "border-box"
-                    }} />
-                    {emailVerifyError && <div style={{ fontSize: 11.5, color: "#dc2626", marginBottom: 8 }}>⚠️ {emailVerifyError}</div>}
-                    <button onClick={handleSendEmailVerification} disabled={sendingEmailVerify} style={{
-                      width: "100%", padding: "9px", background: sendingEmailVerify ? "#d1d5db" : "#1d4ed8", color: "#fff",
-                      border: "none", borderRadius: 10, fontSize: 12.5, fontWeight: 700, cursor: sendingEmailVerify ? "default" : "pointer"
-                    }}>{sendingEmailVerify ? "Sending..." : "Send Verification Email"}</button>
+                    <div style={{ fontSize: 12, color: "#6b7280", marginBottom: 10 }}>Upload an ID proof (Aadhaar / PAN / Voter ID) so tenants can trust your listings with a verified badge.</div>
+                    {idProofPreview && (
+                      <img src={idProofPreview} alt="ID preview" style={{ width: 100, height: 70, objectFit: "cover", borderRadius: 8, border: "1px solid #e5e7eb", marginBottom: 8 }} />
+                    )}
+                    {idProofError && <div style={{ fontSize: 11.5, color: "#dc2626", marginBottom: 8 }}>⚠️ {idProofError}</div>}
+                    <label style={{
+                      display: "flex", alignItems: "center", justifyContent: "center", gap: 8, padding: "10px 14px",
+                      background: "#eff6ff", border: "2px dashed #93c5fd", borderRadius: 10,
+                      cursor: "pointer", fontSize: 13, color: "#1d4ed8", fontWeight: 600
+                    }}>
+                      {uploadingIdProof ? "Uploading..." : "📷 Upload ID Proof"}
+                      <input type="file" accept="image/*" onChange={handleIdProofUpload} disabled={uploadingIdProof} style={{ display: "none" }} />
+                    </label>
                   </>
                 )}
               </div>
@@ -6777,18 +6617,6 @@ export default function PGFinderApp() {
                         display: "flex", alignItems: "center", gap: 4, background: "#eff6ff",
                         color: "#1d4ed8", borderRadius: 20, padding: "4px 10px", fontSize: 12, fontWeight: 700
                       }}>👁 {l.views || 0}</div>
-                      <button onClick={async () => {
-                        if (!l.id || !window.db) return;
-                        try {
-                          const repostedAt = new Date().toISOString();
-                          await window.db.collection("listings").doc(String(l.id)).update({ repostedAt, sortDate: repostedAt });
-                          setOwnerListings(prev => prev.map(x => (x.id === l.id ? { ...x, repostedAt, sortDate: repostedAt } : x)));
-                          alert("🔁 Listing reposted — it's now bumped to the top of search results!");
-                        } catch (e) { console.log("Repost error:", e); alert("Couldn't repost right now. Please try again."); }
-                      }} style={{
-                        background: "#f5f3ff", color: "#6366f1", border: "1px solid #ddd6fe",
-                        borderRadius: 20, padding: "4px 10px", fontSize: 12, fontWeight: 700, cursor: "pointer"
-                      }}>🔁 Repost</button>
                       <AdBoostButton listing={l} user={user} />
                     </div>
                   </div>
@@ -6927,11 +6755,6 @@ export default function PGFinderApp() {
               { icon: "⚙️", label: "Settings" },
               { icon: "📋", label: "Terms of Service" },
               { icon: "🔒", label: "Privacy Policy" },
-              { icon: "🏠", label: "Owner Agreement" },
-              { icon: "🍪", label: "Cookie Policy" },
-              { icon: "©️", label: "Copyright Notice" },
-              { icon: "💰", label: "Owner Payout Policy" },
-              { icon: "📊", label: "Commission & Fee Model" },
               { icon: "❓", label: "Help & Support" },
               { icon: "🚪", label: "Logout" },
             ].map(item => (
@@ -6942,7 +6765,6 @@ export default function PGFinderApp() {
               }} onClick={() => {
                 if (item.label === "List Your PG") setShowSubscription(true);
                 if (item.label === "Help & Support") setShowSupport(true);
-                if (item.label === "Payment History") setShowPaymentHistory(true);
                 if (item.label === "Notifications") {
                   openBroadcasts();
                   if (window.requestPushPermission) {
@@ -6951,11 +6773,6 @@ export default function PGFinderApp() {
                 }
                 if (item.label === "Terms of Service") setShowTerms("terms");
                 if (item.label === "Privacy Policy") setShowTerms("privacy");
-                if (item.label === "Owner Agreement") setShowTerms("ownerAgreement");
-                if (item.label === "Cookie Policy") setShowTerms("cookies");
-                if (item.label === "Copyright Notice") setShowTerms("copyright");
-                if (item.label === "Owner Payout Policy") setShowTerms("payoutPolicy");
-                if (item.label === "Commission & Fee Model") setShowTerms("commissionModel");
                 if (item.label === "Logout") { setUser(null); setCitySelected(false); setTab("search"); setActiveCategory(null); }
               }}>
                 <div style={{ fontSize: 14, fontWeight: 500, display: "flex", alignItems: "center", gap: 6 }}>
@@ -7057,7 +6874,6 @@ export default function PGFinderApp() {
       {showSubscription && <OwnerSubscriptionModal user={user} onClose={() => setShowSubscription(false)} />}
       {showSupport && <CustomerSupportModal onClose={() => setShowSupport(false)} />}
       {showTerms && <TermsPrivacyModal type={showTerms} onClose={() => setShowTerms(null)} />}
-      {showPaymentHistory && <PaymentHistoryModal user={user} onClose={() => setShowPaymentHistory(false)} />}
       {showBroadcasts && <BroadcastsModal onClose={() => setShowBroadcasts(false)} />}
       {chatPG && <ChatModal pg={chatPG} user={user} onClose={() => setChatPG(null)} />}
       {showAgreement && <RentAgreementModal booking={showAgreement} user={user} onClose={() => setShowAgreement(null)} />}
