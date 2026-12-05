@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kailnest: PGs, hotels, apartments and houses across India</title>
+<meta name="description" content="Find PGs, hotels, apartments, rental houses and property for sale across India. Book directly with owners. List your property on Kailnest for ₹199.">
+<meta property="og:title" content="Kailnest: find a place to stay, directly from the owner">
+<meta property="og:description" content="PGs, hotels, apartments, houses and property for sale across India.">
+<meta property="og:image" content="https://raw.githubusercontent.com/chittiraju797-cmd/Kailnest/main/1782926117778.png">
+<meta property="og:url" content="https://kailnest.in">
+<link rel="icon" href="https://raw.githubusercontent.com/chittiraju797-cmd/Kailnest/main/1782926117778.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Figtree:wght@400;500;600;700&family=Noto+Sans+Telugu:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #1b1740;
+    --ink-soft: #4a4670;
+    --paper: #ffffff;
+    --wash: #f3f1ff;
+    --line: #dcd8f5;
+    --brand: #4f46e5;
+    --brand-deep: #3730a3;
+    --gold: #e0a526;
+    --gold-ink: #5c3d00;
+    --on-brand: #ffffff;
+    --tag-bg: #ffffff;
+    --shadow: 0 18px 40px -18px rgba(27, 23, 64, .35);
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --ink: #f1efff;
+      --ink-soft: #b9b5de;
+      --paper: #13112b;
+      --wash: #1c1940;
+      --line: #322e66;
+      --brand: #8b86ff;
+      --brand-deep: #a9a5ff;
+      --gold: #f0b93a;
+      --gold-ink: #2b1c00;
+      --on-brand: #13112b;
+      --tag-bg: #232050;
+      --shadow: 0 18px 40px -18px rgba(0, 0, 0, .7);
+      color-scheme: dark;
+    }
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  html { scroll-behavior: smooth; scroll-padding-top: 76px; }
+  body {
+    margin: 0; background: var(--paper); color: var(--ink);
+    font: 400 17px/1.6 "Figtree", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  img { max-width: 100%; display: block; }
+  a { color: var(--brand-deep); }
+  :focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; border-radius: 6px; }
+
+  h1, h2, h3 { font-family: "Bricolage Grotesque", "Noto Sans Telugu", system-ui, sans-serif; line-height: 1.08; margin: 0; letter-spacing: -0.02em; }
+  h1 { font-size: clamp(2.5rem, 7vw, 4.6rem); font-weight: 800; }
+  h2 { font-size: clamp(1.8rem, 4.4vw, 2.8rem); font-weight: 700; }
+  h3 { font-size: 1.25rem; font-weight: 700; letter-spacing: -0.01em; }
+  p { margin: 0; }
+
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 22px; }
+  section { padding: 84px 0; }
+
+  /* Header */
+  header.top {
+    position: sticky; top: 0; z-index: 10;
+    background: color-mix(in srgb, var(--paper) 90%, transparent);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--line);
+  }
+  .bar { display: flex; align-items: center; gap: 22px; height: 64px; }
+  .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--ink); font: 800 1.3rem "Bricolage Grotesque", sans-serif; }
+  .brand img { width: 38px; height: 38px; object-fit: contain; border-radius: 8px; background: #fff; }
+  nav { margin-left: auto; display: flex; align-items: center; gap: 22px; }
+  nav a.link { color: var(--ink-soft); text-decoration: none; font-weight: 600; font-size: .95rem; }
+  nav a.link:hover { color: var(--ink); }
+  .btn {
+    display: inline-block; padding: 12px 22px; border-radius: 999px; font-weight: 700; font-size: .98rem;
+    text-decoration: none; background: var(--brand); color: var(--on-brand); border: 2px solid var(--brand);
+  }
+  .btn:hover { background: var(--brand-deep); border-color: var(--brand-deep); }
+  .btn.ghost { background: transparent; color: var(--brand-deep); border-color: var(--line); }
+  .btn.ghost:hover { border-color: var(--brand); background: var(--wash); }
+  @media (max-width: 680px) { nav a.link { display: none; } }
+
+  /* Hero */
+  .hero { padding: 64px 0 90px; }
+  .hero .wrap { display: grid; grid-template-columns: 1.15fr .85fr; gap: 48px; align-items: center; }
+  .hero p.lead { font-size: 1.2rem; color: var(--ink-soft); max-width: 34ch; margin-top: 22px; }
+  .hero .te { font-family: "Noto Sans Telugu", sans-serif; font-weight: 500; color: var(--ink); margin-top: 8px; font-size: 1.05rem; }
+  .cta-row { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 30px; }
+  .soon { margin-top: 16px; font-size: .92rem; color: var(--ink-soft); }
+
+  .tags { position: relative; height: 380px; }
+  .tag {
+    position: absolute; width: 250px; background: var(--tag-bg); border: 2px solid var(--ink);
+    border-radius: 18px; padding: 34px 20px 18px; box-shadow: var(--shadow);
+  }
+  .tag::before { /* the hole the key ring goes through */
+    content: ""; position: absolute; top: 12px; left: 50%; width: 16px; height: 16px; margin-left: -8px;
+    border-radius: 50%; border: 2px solid var(--ink); background: var(--paper);
+  }
+  .tag .kind { font-weight: 700; font-size: .85rem; color: var(--brand-deep); }
+  .tag .name { font: 700 1.2rem/1.2 "Bricolage Grotesque", sans-serif; margin: 4px 0 2px; }
+  .tag .where { font-size: .9rem; color: var(--ink-soft); }
+  .tag .price { font: 800 1.6rem "Bricolage Grotesque", sans-serif; margin-top: 12px; }
+  .tag .price small { font: 500 .85rem "Figtree", sans-serif; color: var(--ink-soft); }
+  .tag.t1 { top: 0; left: 0; transform: rotate(-5deg); }
+  .tag.t2 { top: 120px; right: 0; transform: rotate(4deg); background: var(--gold); border-color: var(--gold-ink); color: var(--gold-ink); }
+  .tag.t2::before { border-color: var(--gold-ink); background: var(--gold); }
+  .tag.t2 .kind, .tag.t2 .where, .tag.t2 .price small { color: var(--gold-ink); }
+  .tag.t3 { top: 236px; left: 36px; transform: rotate(-2deg); }
+  .tag-note { position: absolute; bottom: -4px; right: 0; font-size: .8rem; color: var(--ink-soft); }
+  @media (max-width: 860px) {
+    .hero .wrap { grid-template-columns: 1fr; }
+    .tags { height: 400px; max-width: 420px; margin: 0 auto; width: 100%; }
+    .tag { width: 230px; }
+  }
+
+  /* Categories */
+  .wash { background: var(--wash); }
+  .intro { max-width: 52ch; margin-top: 14px; color: var(--ink-soft); }
+  .rows { margin-top: 40px; border-top: 2px solid var(--ink); }
+  .row { display: grid; grid-template-columns: 1fr 1.4fr auto; gap: 20px; align-items: baseline; padding: 24px 0; border-bottom: 1px solid var(--line); }
+  .row h3 { font-size: 1.7rem; }
+  .row p { color: var(--ink-soft); }
+  .row .mode { font-weight: 700; font-size: .9rem; padding: 4px 12px; border-radius: 999px; background: var(--wash); border: 1px solid var(--line); white-space: nowrap; }
+  .wash .row .mode { background: var(--paper); }
+  .row .mode.sale { background: var(--gold); border-color: var(--gold); color: var(--gold-ink); }
+  @media (max-width: 680px) { .row { grid-template-columns: 1fr; gap: 6px; } .row .mode { justify-self: start; } }
+
+  /* Steps */
+  .steps { margin-top: 40px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 36px; counter-reset: s; }
+  .steps li { list-style: none; counter-increment: s; }
+  .steps li::before {
+    content: counter(s); display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%;
+    background: var(--ink); color: var(--paper); font: 800 1.1rem "Bricolage Grotesque", sans-serif; margin-bottom: 14px;
+  }
+  .steps p { color: var(--ink-soft); margin-top: 6px; }
+  ol.steps { padding: 0; margin-bottom: 0; }
+  @media (max-width: 760px) { .steps { grid-template-columns: 1fr; gap: 26px; } }
+
+  /* Owners */
+  .owners { display: grid; grid-template-columns: 1fr 1fr; gap: 56px; align-items: start; }
+  .fee { border: 2px solid var(--ink); border-radius: 22px; padding: 28px; background: var(--paper); box-shadow: var(--shadow); }
+  .fee .big { font: 800 3.6rem/1 "Bricolage Grotesque", sans-serif; }
+  .fee .big small { font: 600 1rem "Figtree", sans-serif; color: var(--ink-soft); margin-left: 6px; }
+  .fee ul { padding: 0; margin: 20px 0 24px; }
+  .fee li { list-style: none; padding: 9px 0 9px 28px; border-top: 1px solid var(--line); position: relative; }
+  .fee li::before { content: ""; position: absolute; left: 4px; top: 17px; width: 10px; height: 10px; border-radius: 50%; background: var(--gold); }
+  @media (max-width: 860px) { .owners { grid-template-columns: 1fr; gap: 32px; } }
+
+  /* Promises */
+  .promises { margin-top: 40px; display: grid; grid-template-columns: 1fr 1fr; gap: 0 56px; }
+  .promise { padding: 22px 0; border-top: 1px solid var(--line); }
+  .promise p { color: var(--ink-soft); margin-top: 6px; }
+  @media (max-width: 760px) { .promises { grid-template-columns: 1fr; } }
+
+  /* Install */
+  .install { background: var(--ink); color: var(--paper); border-radius: 28px; padding: 44px 34px; }
+  .install h2 { color: var(--paper); }
+  .install p { color: color-mix(in srgb, var(--paper) 78%, transparent); margin-top: 12px; max-width: 54ch; }
+  .install .btn { margin-top: 24px; background: var(--gold); border-color: var(--gold); color: var(--gold-ink); }
+  .install .btn:hover { filter: brightness(1.08); background: var(--gold); border-color: var(--gold); }
+
+  /* Legal */
+  .legal h2 { margin-bottom: 6px; }
+  .legal .updated { color: var(--ink-soft); font-size: .9rem; margin-bottom: 22px; }
+  .legal h3 { font-size: 1.05rem; margin: 22px 0 6px; }
+  .legal p { color: var(--ink-soft); white-space: pre-line; max-width: 70ch; }
+  .legal + .legal { border-top: 1px solid var(--line); }
+
+  footer { border-top: 1px solid var(--line); padding: 36px 0 48px; color: var(--ink-soft); font-size: .95rem; }
+  footer .wrap { display: flex; flex-wrap: wrap; gap: 14px 32px; justify-content: space-between; }
+  footer a { color: var(--ink-soft); }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap bar">
+    <a class="brand" href="#top" aria-label="Kailnest home">
+      <img src="https://raw.githubusercontent.com/chittiraju797-cmd/Kailnest/main/1782926117778.png" alt="">
+      Kailnest
+    </a>
+    <nav aria-label="Main">
+      <a class="link" href="#find">What you can find</a>
+      <a class="link" href="#owners">For owners</a>
+      <a class="link" href="#contact">Contact</a>
+      <a class="btn" href="/">Open the app</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero">
+    <div class="wrap">
+      <div>
+        <h1>Find a place to stay, straight from the owner.</h1>
+        <p class="lead">PGs, hotels, apartments and houses across India, plus property for sale. No middlemen in between.</p>
+        <p class="te">PG, rooms, ఇళ్లు, అన్నీ ఒకే చోట.</p>
+        <div class="cta-row">
+          <a class="btn" href="/">Start searching</a>
+          <a class="btn ghost" href="#owners">List your property</a>
+        </div>
+        <p class="soon">Works in your phone's browser today. Add it to your home screen to use it like an app. Google Play version coming soon.</p>
+      </div>
+
+      <div class="tags" aria-hidden="true">
+        <div class="tag t1">
+          <div class="kind">PG for boys</div>
+          <div class="name">Sri Sai PG</div>
+          <div class="where">Dilsukhnagar, Hyderabad</div>
+          <div class="price">₹4,500<small> /month</small></div>
+        </div>
+        <div class="tag t2">
+          <div class="kind">For sale</div>
+          <div class="name">2 BHK flat</div>
+          <div class="where">Kadapa, Andhra Pradesh</div>
+          <div class="price">₹56,00,000</div>
+        </div>
+        <div class="tag t3">
+          <div class="kind">Girls PG</div>
+          <div class="name">Green Valley</div>
+          <div class="where">Ameerpet, Hyderabad</div>
+          <div class="price">₹6,000<small> /month</small></div>
+        </div>
+        <div class="tag-note">Sample listings, for illustration</div>
+      </div>
+    </div>
+  </section>
+
+  <section id="find" class="wash">
+    <div class="wrap">
+      <h2>Five kinds of places, one search</h2>
+      <p class="intro">Pick your city, choose a category, and filter by price, AC, furnishing and amenities.</p>
+      <div class="rows">
+        <div class="row"><h3>PG and hostels</h3><p>Boys, girls and co-ed stays near colleges and offices. Roommate-wanted listings too.</p><span class="mode">Rent</span></div>
+        <div class="row"><h3>Hotels</h3><p>Rooms for a night or a week, with photos and amenities listed up front.</p><span class="mode">Rent</span></div>
+        <div class="row"><h3>Apartments</h3><p>Flats for families and working professionals, furnished or unfurnished.</p><span class="mode">Rent</span></div>
+        <div class="row"><h3>Houses</h3><p>Independent houses with the owner's rules and deposit shown before you book.</p><span class="mode">Rent</span></div>
+        <div class="row"><h3>For sale</h3><p>Flats, houses and plots listed by owners. Call or WhatsApp the seller directly. Visible to everyone, no sign-in needed.</p><span class="mode sale">Buy</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <h2>How it works</h2>
+      <ol class="steps">
+        <li><h3>Search your city</h3><p>Choose from major cities across India or search by area and name.</p></li>
+        <li><h3>Check the details</h3><p>See photos, amenities, ratings, rules and the deposit. Request a visit before you commit.</p></li>
+        <li><h3>Book or contact</h3><p>Book with UPI or cash, or ask the owner to contact you. Sale listings open a call or WhatsApp.</p></li>
+      </ol>
+    </div>
+  </section>
+
+  <section id="owners" class="wash">
+    <div class="wrap owners">
+      <div>
+        <h2>Own a property? Put it in front of renters.</h2>
+        <p class="intro">Create an owner account, add photos and a video, set your price and rules, and your listing goes to review. Tenants pay you directly by UPI.</p>
+        <p class="intro">Selling a property? For-sale listings go live as soon as you post them.</p>
+        <div class="cta-row"><a class="btn" href="/">Create owner account</a></div>
+      </div>
+      <div class="fee">
+        <div class="big">₹199<small>per listing</small></div>
+        <ul>
+          <li>Rental listing stays live for 30 days</li>
+          <li>Photos, video and your own rules and conditions</li>
+          <li>Tenants contact you only when they request it</li>
+          <li>Optional paid boost to appear first as an ad</li>
+          <li>Available in English, Telugu and Hindi</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <h2>Built to be fair to both sides</h2>
+      <div class="promises">
+        <div class="promise"><h3>Direct payments</h3><p>Tenants pay the owner's UPI ID. Kailnest only takes a platform fee.</p></div>
+        <div class="promise"><h3>Your number stays private</h3><p>Owners share contact details only after you ask for them.</p></div>
+        <div class="promise"><h3>Complaints get an answer</h3><p>Raise an issue in the app and expect a response within 48 hours.</p></div>
+        <div class="promise"><h3>Reviewed listings</h3><p>Rental listings are checked by our team before they appear in search.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section style="padding-top:0">
+    <div class="wrap">
+      <div class="install">
+        <h2>Use it on your phone now</h2>
+        <p>Open kailnest.in in Chrome, tap the menu, then choose "Add to Home screen". Kailnest opens full screen like any other app. We are preparing the Google Play release.</p>
+        <a class="btn" href="/">Open kailnest.in</a>
+      </div>
+    </div>
+  </section>
+
+  <section id="contact" class="wash">
+    <div class="wrap">
+      <h2>Talk to us</h2>
+      <p class="intro">Questions, complaints or listing help: write to <a href="mailto:kailnest5@gmail.com">kailnest5@gmail.com</a>. Kailnest is run from Porumamilla, Kadapa district, Andhra Pradesh.</p>
+    </div>
+  </section>
+
+  <section id="privacy" class="legal">
+    <div class="wrap">
+      <h2>Privacy Policy</h2>
+      <p class="updated">Last updated: July 1, 2026</p>
+      <h3>1. Information we collect</h3>
+      <p>• Phone number (for login)
+• Name and address (for booking)
+• Property details (for owners)
+• Payment transaction IDs
+• App usage data (analytics)</p>
+      <h3>2. How we use it</h3>
+      <p>• To send booking confirmations
+• To provide customer support
+• To improve the app
+• To prevent fraud
+• To comply with legal requirements</p>
+      <h3>3. Data sharing</h3>
+      <p>We do not sell your data to third parties. Minimal information is shared for owner and tenant bookings. We provide data to government authorities only if legally required.</p>
+      <h3>4. Data security</h3>
+      <p>We use Firebase encryption. Payment data is processed through PCI-DSS compliant processors. We never see your OTP.</p>
+      <h3>5. Your rights</h3>
+      <p>• You can access your data
+• You can request data deletion
+• You can deactivate your account
+Email kailnest5@gmail.com to make a request.</p>
+      <h3>6. Cookies</h3>
+      <p>The app uses minimal cookies, only for session management. Anonymized data is used for analytics.</p>
+      <h3>7. Contact</h3>
+      <p>For privacy concerns, email kailnest5@gmail.com or visit kailnest.in.</p>
+    </div>
+  </section>
+
+  <section id="terms" class="legal">
+    <div class="wrap">
+      <h2>Terms of Service</h2>
+      <p class="updated">Last updated: July 1, 2026</p>
+      <h3>1. Acceptance</h3>
+      <p>By using Kailnest (kailnest.in), you agree to these Terms. If you do not agree, please do not use the app.</p>
+      <h3>2. Our services</h3>
+      <p>Kailnest is a platform for booking PGs, hotels, apartments and houses, and for listing property for sale. We are only an intermediary and are not directly responsible for the owner and tenant relationship.</p>
+      <h3>3. User responsibilities</h3>
+      <p>• Provide accurate information
+• Do not post fake listings or reviews
+• Only one account per person
+• Do not attempt payment fraud</p>
+      <h3>4. Bookings and payments</h3>
+      <p>Once a booking is confirmed, the refund policy applies to cancellations. The platform fee (₹199) is non-refundable. The deposit is settled directly between owner and tenant.</p>
+      <h3>5. Owner responsibilities</h3>
+      <p>Property owners must provide accurate details, real photos and correct pricing. Posting fake listings will result in a permanent account ban.</p>
+      <h3>6. Complaint resolution</h3>
+      <p>Issues can be raised through the Kailnest complaint system. A response is guaranteed within 48 hours. Unresolved complaints will be escalated.</p>
+      <h3>7. Limitation of liability</h3>
+      <p>Kailnest is not liable for owner and tenant disputes. Physical property condition and safety are the owner's responsibility.</p>
+      <h3>8. Changes to Terms</h3>
+      <p>You will be notified in the app when Terms change. Continued use means acceptance.</p>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div>© <span id="yr">2026</span> Kailnest. All rights reserved.</div>
+    <div><a href="#privacy">Privacy Policy</a> &nbsp;·&nbsp; <a href="#terms">Terms of Service</a> &nbsp;·&nbsp; <a href="mailto:kailnest5@gmail.com">kailnest5@gmail.com</a></div>
+  </div>
+</footer>
+
+<script>document.getElementById("yr").textContent = new Date().getFullYear();</script>
+</body>
+</html>
