@@ -2,6 +2,28 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
+  <script>
+    // Browser visitors see the landing page first. The installed app, the Play Store
+    // app and anyone who opened the app from the landing page go straight to the app.
+    (function () {
+      try {
+        var ref = document.referrer || '';
+        var standalone = window.matchMedia('(display-mode: standalone)').matches ||
+                         window.matchMedia('(display-mode: fullscreen)').matches ||
+                         window.navigator.standalone === true;
+        var fromPlayStore = ref.indexOf('android-app://') === 0;
+        var fromLanding = ref.indexOf(location.origin + '/landing.html') === 0;
+        var forced = /[?&]app=1(&|$)/.test(location.search);
+        if (standalone || fromPlayStore || fromLanding || forced) {
+          localStorage.setItem('kn_app_opened', '1');
+          return;
+        }
+        if (location.search || location.hash) return;
+        if (localStorage.getItem('kn_app_opened') === '1') return;
+        location.replace('/landing.html');
+      } catch (e) { /* never block the app */ }
+    })();
+  </script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#6366f1" />
   <meta name="mobile-web-app-capable" content="yes" />
