@@ -6087,8 +6087,8 @@ export default function PGFinderApp() {
     : [...PGS, ...liveForCategory("PG")];
   const filtered = currentListings.filter(pg => {
     const matchSearch = pg.name.toLowerCase().includes(search.toLowerCase()) ||
-      pg.location.toLowerCase().includes(search.toLowerCase()) ||
-      pg.nearBy.toLowerCase().includes(search.toLowerCase());
+      (pg.location || "").toLowerCase().includes(search.toLowerCase()) ||
+      (pg.nearBy || "").toLowerCase().includes(search.toLowerCase());
     const matchType = filterType === "All" || pg.type === filterType;
     const matchGender = filterGender === "All" || pg.type === filterGender;
     const matchAC = filterAC === "All" ||
@@ -6100,7 +6100,7 @@ export default function PGFinderApp() {
     const matchPrice = pg.price <= maxPrice;
     // "For Sale" listings are shown across all cities together — buyers browsing
     // property to buy shouldn't have to hunt city-by-city for them.
-    const matchCity = activeCategory === "Sale" || selectedCity === "All India" || pg.location.toLowerCase().includes(selectedCity.toLowerCase());
+    const matchCity = activeCategory === "Sale" || selectedCity === "All India" || (pg.location + " " + (pg.city || "")).toLowerCase().includes(selectedCity.toLowerCase());
     const matchRoommate = !filterRoommate || pg.roommateWanted;
     return matchSearch && matchType && matchGender && matchAC && matchFurnished && matchPrice && matchCity && matchRoommate;
   });
