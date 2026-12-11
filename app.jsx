@@ -2472,6 +2472,39 @@ function OwnerSubscriptionModal({ onClose, onSelectPlan, user }) {
   const [redeeming, setRedeeming] = useState(false);
   const walletCredits = user?.walletCredits || 0;
 
+  // Free trial: first listing free for 30 days, once per owner account.
+  // trialUsed: null = still checking, true/false = known from Firestore.
+  const [trialUsed, setTrialUsed] = useState(null);
+  const [trialStarted, setTrialStarted] = useState(false);
+  const [startingTrial, setStartingTrial] = useState(false);
+  useEffect(() => {
+    if (!user?.uid || !window.db) { setTrialUsed(true); return; }
+    window.db.collection("users").doc(user.uid).get()
+      .then(doc => setTrialUsed(!!doc.data()?.freeTrialUsed))
+      .catch(() => setTrialUsed(true));
+  }, [user?.uid]);
+
+  const startFreeTrial = async () => {
+    if (!user?.uid || !window.db || startingTrial) return;
+    setStartingTrial(true);
+    try {
+      const ref = window.db.collection("users").doc(user.uid);
+      const snap = await ref.get();
+      if (snap.data()?.freeTrialUsed) { setTrialUsed(true); setStartingTrial(false); return; }
+      const expiryDate = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+      await ref.set({
+        ownerPlanActive: true, ownerPlanName: "Basic", planIsTrial: true,
+        planExpiryDate: expiryDate, freeTrialUsed: true, role: "owner"
+      }, { merge: true });
+      setTrialStarted(true);
+      setTimeout(() => { onClose(); }, 2200);
+    } catch (e) {
+      console.log("Free trial error:", e);
+      alert("Could not start the free trial. Please check your internet and try again.");
+    }
+    setStartingTrial(false);
+  };
+
   // Referral wallet credits (earned when someone you referred makes their first
   // ₹199 payment) can be redeemed directly to activate a listing plan — no
   // payment needed, no admin verification needed.
@@ -2531,7 +2564,15 @@ function OwnerSubscriptionModal({ onClose, onSelectPlan, user }) {
     <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.55)", display: "flex", alignItems: "flex-end", zIndex: 1000 }}>
       <div style={{ background: "#fff", borderRadius: "22px 22px 0 0", width: "100%", padding: 20, maxHeight: "85vh", overflowY: "auto" }}>
 
-        {paid ? (
+        {trialStarted ? (
+          <div style={{ textAlign: "center", padding: "30px 0" }}>
+            <div style={{ fontSize: 60 }}>🎉</div>
+            <div style={{ fontWeight: 800, fontSize: 20, color: "#16a34a", marginTop: 12 }}>Free Trial Started!</div>
+            <div style={{ color: "#6b7280", fontSize: 14, marginTop: 6, lineHeight: 1.6, padding: "0 10px" }}>
+              Your first listing is free for 30 days. You can add it now. After 30 days it is ₹199 to continue.
+            </div>
+          </div>
+        ) : paid ? (
           <div style={{ textAlign: "center", padding: "30px 0" }}>
             <div style={{ fontSize: 60 }}>⏳</div>
             <div style={{ fontWeight: 800, fontSize: 20, color: "#d97706", marginTop: 12 }}>Payment Submitted!</div>
@@ -2547,6 +2588,20 @@ function OwnerSubscriptionModal({ onClose, onSelectPlan, user }) {
               <div style={{ fontWeight: 900, fontSize: 22, color: "#111" }}>List Your Property</div>
               <div style={{ color: "#6b7280", fontSize: 14, marginTop: 4 }}>Just ₹199 per listing</div>
             </div>
+
+            {/* Free trial — first listing, 30 days, once per owner */}
+            {trialUsed === false && (
+              <div style={{ background: "#ecfdf5", borderRadius: 14, padding: 14, border: "1.5px solid #6ee7b7", marginBottom: 14 }}>
+                <div style={{ fontWeight: 800, fontSize: 15, color: "#065f46", marginBottom: 4 }}>🎁 Free Trial — 30 Days</div>
+                <div style={{ fontSize: 12.5, color: "#047857", marginBottom: 10, lineHeight: 1.5 }}>
+                  List your first property for free. After 30 days, continue for just ₹199.
+                </div>
+                <button onClick={startFreeTrial} disabled={startingTrial} style={{
+                  width: "100%", padding: "13px", background: startingTrial ? "#d1d5db" : "#059669",
+                  color: "#fff", border: "none", borderRadius: 12, fontSize: 15, fontWeight: 800, cursor: startingTrial ? "default" : "pointer"
+                }}>{startingTrial ? "Starting..." : "Start Free Trial (₹0)"}</button>
+              </div>
+            )}
 
             {/* Price card */}
             <div style={{ background: "linear-gradient(135deg, #6366f1, #8b5cf6)", borderRadius: 16, padding: 20, marginBottom: 16, color: "#fff", textAlign: "center" }}>
@@ -5903,10 +5958,15 @@ export default function PGFinderApp() {
     if (!user || user.role !== "owner" || !user.uid || !window.db) return;
     const unsub = window.db.collection("users").doc(user.uid).onSnapshot(doc => {
       const data = doc.data();
-      if (data?.ownerPlanActive && data?.ownerPlanName) {
+      // Free trials end automatically on planExpiryDate (paid plans unchanged).
+      const trialExpired = !!data?.planIsTrial && !!data?.planExpiryDate && new Date(data.planExpiryDate).getTime() <= Date.now();
+      if (data?.ownerPlanActive && data?.ownerPlanName && !trialExpired) {
         setOwnerPlan(prev => {
-          if (!prev) notifyUser("🎉 Payment Approved!", `Your ${data.ownerPlanName} plan is now active. You can add listings.`);
-          return { name: data.ownerPlanName };
+          if (!prev) {
+            if (data.planIsTrial) notifyUser("🎉 Free Trial Started!", "Your first listing is free for 30 days. You can add it now.");
+            else notifyUser("🎉 Payment Approved!", `Your ${data.ownerPlanName} plan is now active. You can add listings.`);
+          }
+          return { name: data.ownerPlanName, isTrial: !!data.planIsTrial, expiry: data.planExpiryDate || null };
         });
       } else {
         setOwnerPlan(null);
@@ -6553,7 +6613,10 @@ export default function PGFinderApp() {
             {/* Plan status */}
             {ownerPlan ? (
               <div style={{ background: "#f0fdf4", borderRadius: 12, padding: 12, marginBottom: 10, border: "1px solid #bbf7d0" }}>
-                <div style={{ fontWeight: 700, color: "#166534", fontSize: 13 }}>✅ {ownerPlan.name} Plan Active</div>
+                <div style={{ fontWeight: 700, color: "#166534", fontSize: 13 }}>
+                  {ownerPlan.isTrial ? "🎁 Free Trial Active" : `✅ ${ownerPlan.name} Plan Active`}
+                  {ownerPlan.isTrial && ownerPlan.expiry && ` — ${Math.max(0, Math.ceil((new Date(ownerPlan.expiry).getTime() - Date.now()) / 86400000))} days left`}
+                </div>
                 <div style={{ fontSize: 12, color: "#16a34a", marginTop: 2 }}>
                   {ownerListings.length} / {PLAN_LIMITS[ownerPlan.name]} listings used
                 </div>
@@ -6565,7 +6628,7 @@ export default function PGFinderApp() {
             ) : (
               <div style={{ background: "#fef2f2", borderRadius: 12, padding: 12, marginBottom: 10, border: "1px solid #fecaca" }}>
                 <div style={{ fontWeight: 700, color: "#dc2626", fontSize: 13 }}>❌ No Active Plan</div>
-                <div style={{ fontSize: 12, color: "#6b7280", marginTop: 2 }}>A subscription is needed to add a listing</div>
+                <div style={{ fontSize: 12, color: "#6b7280", marginTop: 2 }}>Start your free 30-day trial or subscribe to add a listing</div>
               </div>
             )}
 
