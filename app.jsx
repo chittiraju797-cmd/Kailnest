@@ -2492,15 +2492,15 @@ function OwnerSubscriptionModal({ onClose, onSelectPlan, user }) {
       const snap = await ref.get();
       if (snap.data()?.freeTrialUsed) { setTrialUsed(true); setStartingTrial(false); return; }
       const expiryDate = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
-      await ref.set({
+      await ref.update({
         ownerPlanActive: true, ownerPlanName: "Basic", planIsTrial: true,
-        planExpiryDate: expiryDate, freeTrialUsed: true, role: "owner"
-      }, { merge: true });
+        planExpiryDate: expiryDate, freeTrialUsed: true
+      });
       setTrialStarted(true);
       setTimeout(() => { onClose(); }, 2200);
     } catch (e) {
       console.log("Free trial error:", e);
-      alert("Could not start the free trial. Please check your internet and try again.");
+      alert("Could not start the free trial.\n\nError: " + (e?.code || e?.message || "unknown"));
     }
     setStartingTrial(false);
   };
