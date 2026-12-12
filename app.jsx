@@ -476,6 +476,9 @@ const FIREBASE_CONFIG = {
   measurementId: "G-PMR1DKH7C6"
 };
 
+// Web Push certificate key: Firebase Console > Project settings > Cloud Messaging > Web Push certificates
+const FCM_VAPID_KEY = "BBxj11SlZjhNuPWy_Fi_2foH7JHjLk-cTA2Es6ha1UG39Yc2rXRj_q2VUdEY-e3btrhCl22gag0fwplBl_CnpdA";
+
 // Firebase helper functions (loaded via CDN in index.html)
 // Real Firebase operations happen here
 // SHA-256 client-side hashing (used for both user and admin passwords).
@@ -2142,17 +2145,120 @@ function PGDetail({ pg, user, onBack, onBook, onChat, onUpdateUser }) {
   );
 }
 
+function MyBookingStatus({ user }) {
+  const [items, setItems] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const load = async () => {
+    setLoading(true);
+    try {
+      if (!window.db || !user?.uid) { setLoading(false); return; }
+      const snap = await window.db.collection("bookings").where("tenantUid", "==", user.uid).get();
+      const arr = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      arr.sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+      setItems(arr);
+    } catch (e) { console.log("My bookings load error:", e); }
+    setLoading(false);
+  };
+  useEffect(() => { load(); }, [user?.uid]);
+  if (!loading && items.length === 0) return null;
+  const info = {
+    awaiting_owner_confirmation: { t: "⏳ Waiting for owner to confirm your payment", bg: "#fffbeb", c: "#92400e", bd: "#fde68a" },
+    cash_pending: { t: "💵 Pay cash to the owner. Owner will confirm after receiving it", bg: "#fffbeb", c: "#92400e", bd: "#fde68a" },
+    owner_confirmed: { t: "✅ Owner confirmed your booking", bg: "#f0fdf4", c: "#166534", bd: "#bbf7d0" },
+    owner_rejected: { t: "❌ Owner says payment not received. Please contact the owner", bg: "#fef2f2", c: "#991b1b", bd: "#fecaca" },
+  };
+  return (
+    <div style={{ marginBottom: 14 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+        <div style={{ fontWeight: 700, fontSize: 14 }}>Booking Status</div>
+        <span onClick={load} style={{ fontSize: 12, color: "#6366f1", fontWeight: 600, cursor: "pointer" }}>{loading ? "Loading..." : "↻ Refresh"}</span>
+      </div>
+      {items.map(b => {
+        const st = info[b.status] || { t: b.status, bg: "#f9fafb", c: "#374151", bd: "#e5e7eb" };
+        return (
+          <div key={b.id} style={{ background: st.bg, border: "1.5px solid " + st.bd, borderRadius: 12, padding: "10px 14px", marginBottom: 8 }}>
+            <div style={{ fontWeight: 700, fontSize: 13, color: "#111" }}>{b.pgName}</div>
+            <div style={{ fontSize: 12, color: st.c, marginTop: 3, fontWeight: 600 }}>{st.t}</div>
+            {b.payMethod !== "Cash (Pay to Owner)" && b.utr && (
+              <div style={{ fontSize: 11, color: "#6b7280", marginTop: 3 }}>UPI Ref: {b.utr} · ₹{Number(b.amount || 0).toLocaleString()}</div>
+            )}
+            {b.status === "owner_rejected" && b.ownerPhone && (
+              <a href={"tel:" + b.ownerPhone} style={{ display: "inline-block", marginTop: 6, fontSize: 12, fontWeight: 700, color: "#6366f1" }}>📞 Call owner</a>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function OwnerBookingRequests({ user }) {
+  const [items, setItems] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const load = async () => {
+    try {
+      if (!window.db || !user?.uid) { setLoading(false); return; }
+      const snap = await window.db.collection("bookings").where("ownerId", "==", user.uid).get();
+      const arr = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      arr.sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+      setItems(arr);
+    } catch (e) { console.log("Owner bookings load error:", e); }
+    setLoading(false);
+  };
+  useEffect(() => { load(); }, [user?.uid]);
+  const setStatus = async (id, status) => {
+    try {
+      await window.db.collection("bookings").doc(id).update({ status });
+      setItems(prev => prev.map(b => b.id === id ? { ...b, status } : b));
+    } catch (e) { alert("Could not update: " + (e.code || e.message)); }
+  };
+  if (loading || items.length === 0) return null;
+  const label = {
+    awaiting_owner_confirmation: "⏳ Check payment",
+    cash_pending: "💵 Cash pending",
+    owner_confirmed: "✅ Confirmed",
+    owner_rejected: "❌ Rejected",
+  };
+  return (
+    <div style={{ marginBottom: 14 }}>
+      <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 8 }}>📋 Booking Requests ({items.length})</div>
+      {items.map(b => (
+        <div key={b.id} style={{ background: "#fff", border: "1px solid #e5e7eb", borderRadius: 12, padding: "12px 14px", marginBottom: 8 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+            <div style={{ fontWeight: 700, fontSize: 13 }}>{b.pgName}</div>
+            <div style={{ fontSize: 11, fontWeight: 700 }}>{label[b.status] || b.status}</div>
+          </div>
+          <div style={{ fontSize: 12, color: "#374151", marginTop: 4, lineHeight: 1.6 }}>
+            👤 {b.tenantName} · 📞 {b.tenantPhone}<br />
+            🛏️ {b.roomType} · Move-in: {b.moveIn || "-"}<br />
+            {b.payMethod === "Cash (Pay to Owner)"
+              ? <>💵 Cash — collect from tenant</>
+              : <>📱 UPI ₹{Number(b.amount || 0).toLocaleString()} · Ref/UTR: <strong>{b.utr || "-"}</strong></>}
+          </div>
+          {(b.status === "awaiting_owner_confirmation" || b.status === "cash_pending") && (
+            <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+              <button onClick={() => setStatus(b.id, "owner_confirmed")} style={{ flex: 1, padding: "8px", background: "#16a34a", color: "#fff", border: "none", borderRadius: 8, fontSize: 12, fontWeight: 700, cursor: "pointer" }}>✅ Payment received</button>
+              <button onClick={() => setStatus(b.id, "owner_rejected")} style={{ flex: 1, padding: "8px", background: "#fff", color: "#dc2626", border: "1px solid #fecaca", borderRadius: 8, fontSize: 12, fontWeight: 700, cursor: "pointer" }}>❌ Not received</button>
+            </div>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function BookingModal({ pg, onClose, onPay, ownerUpi, ownerQr }) {
   const [step, setStep] = useState(1);
   const [form, setForm] = useState({ name: "", phone: "", moveIn: "", roomType: "Single" });
   const [payMethod, setPayMethod] = useState("UPI / GPay / PhonePe");
   const [cashPaid, setCashPaid] = useState(false); // tenant marks cash as paid
+  const [utr, setUtr] = useState("");
 
   const isCash = payMethod === "Cash (Pay to Owner)";
   const handlePay = () => {
     setStep(3);
     setTimeout(() => {
-      onPay({ payMethod, cashPaid: isCash ? cashPaid : false });
+      onPay({ payMethod, cashPaid: isCash ? cashPaid : false, utr: utr.trim(), amount: Number(pg.deposit) || 0, form });
       onClose();
     }, 2000);
   };
@@ -2215,13 +2321,21 @@ function BookingModal({ pg, onClose, onPay, ownerUpi, ownerQr }) {
           </>
         )}
 
-        {step === 2 && (
+        {step === 2 && (() => {
+          const advance = Number(pg.deposit) || 0;
+          const hasTarget = !!(ownerUpi || ownerQr);
+          const utrOk = /^[0-9]{12}$/.test(utr.trim());
+          const canConfirm = isCash || (hasTarget && utrOk);
+          const upiLink = ownerUpi
+            ? `upi://pay?pa=${encodeURIComponent(ownerUpi)}&pn=${encodeURIComponent(pg.owner || "Owner")}&am=${advance}&cu=INR&tn=${encodeURIComponent("Booking advance - " + pg.name)}`
+            : "";
+          return (
           <>
-            <div style={{ fontWeight: 800, fontSize: 18, marginBottom: 16 }}>💳 Payment</div>
+            <div style={{ fontWeight: 800, fontSize: 18, marginBottom: 6 }}>💳 Booking Advance</div>
+            <div style={{ fontSize: 12, color: "#6b7280", marginBottom: 14 }}>Payment goes directly to the PG owner. Nothing is paid to Kailnest.</div>
             {[
-              { label: "First Month Rent", value: payMethod === "Cash (Pay to Owner)" ? "Cash to Owner" : pg.price },
-              { label: "Security Deposit", value: payMethod === "Cash (Pay to Owner)" ? "Cash to Owner" : pg.deposit },
-              { label: "Platform Fee", value: 199 },
+              { label: "Booking advance (to owner)", value: isCash ? "Cash to Owner" : advance },
+              { label: "Rent & balance", value: "Pay to owner on move-in" },
             ].map(row => (
               <div key={row.label} style={{
                 display: "flex", justifyContent: "space-between",
@@ -2233,17 +2347,32 @@ function BookingModal({ pg, onClose, onPay, ownerUpi, ownerQr }) {
                 </span>
               </div>
             ))}
-            <div style={{
-              display: "flex", justifyContent: "space-between",
-              padding: "12px 0", fontSize: 16, fontWeight: 800, color: "#6366f1"
-            }}>
-              <span>Total</span>
-              <span>₹{(pg.price + pg.deposit + 199).toLocaleString()}</span>
-            </div>
-            <div style={{ background: "#f0f0ff", borderRadius: 12, padding: 12, marginBottom: 16 }}>
-              {/* Owner UPI Direct Payment */}
-              {(ownerUpi || ownerQr) && payMethod === "UPI / GPay / PhonePe" && (
-                <div style={{ background: "#f0fdf4", borderRadius: 12, padding: 12, marginBottom: 12, border: "1.5px solid #bbf7d0" }}>
+
+            <div style={{ background: "#f0f0ff", borderRadius: 12, padding: 12, margin: "14px 0" }}>
+              <div style={{ fontWeight: 700, marginBottom: 8, fontSize: 13 }}>Pay via</div>
+              {["UPI / GPay / PhonePe", "Cash (Pay to Owner)"].map(method => (
+                <div key={method} onClick={() => setPayMethod(method)} style={{
+                  display: "flex", alignItems: "center", gap: 8,
+                  padding: "10px", marginBottom: 6, background: "#fff",
+                  borderRadius: 10, fontSize: 13, cursor: "pointer",
+                  border: payMethod === method ? "2px solid #6366f1" : "1px solid #e5e7eb"
+                }}>
+                  <input type="radio" checked={payMethod === method} readOnly />
+                  <span style={{ flex: 1 }}>{method === "Cash (Pay to Owner)" ? "💵 " : "📱 "}{method}</span>
+                  {method === "Cash (Pay to Owner)" && (
+                    <span style={{ fontSize: 10, background: "#fef3c7", color: "#92400e", borderRadius: 6, padding: "2px 6px", fontWeight: 700 }}>OFFLINE</span>
+                  )}
+                </div>
+              ))}
+
+              {!isCash && !hasTarget && (
+                <div style={{ background: "#fef2f2", border: "1px solid #fecaca", borderRadius: 10, padding: 10, fontSize: 12, color: "#991b1b", marginTop: 6 }}>
+                  This owner has not added a UPI ID yet. Please choose Cash, or contact the owner.
+                </div>
+              )}
+
+              {!isCash && hasTarget && (
+                <div style={{ background: "#f0fdf4", borderRadius: 12, padding: 12, marginTop: 6, border: "1.5px solid #bbf7d0" }}>
                   <div style={{ fontWeight: 700, fontSize: 13, color: "#166534", marginBottom: 8 }}>💳 Owner UPI Details</div>
                   {ownerUpi && (
                     <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8 }}>
@@ -2259,46 +2388,36 @@ function BookingModal({ pg, onClose, onPay, ownerUpi, ownerQr }) {
                     </div>
                   )}
                   {ownerQr && (
-                    <div style={{ textAlign: "center" }}>
+                    <div style={{ textAlign: "center", marginBottom: 8 }}>
                       <img src={ownerQr} alt="QR" style={{ width: 120, height: 120, borderRadius: 10, border: "2px solid #16a34a" }} />
                       <div style={{ fontSize: 11, color: "#166534", marginTop: 4 }}>Scan with GPay/PhonePe</div>
                     </div>
                   )}
-                  <div style={{ fontSize: 11, color: "#6b7280", marginTop: 8 }}>
-                    ⚠️ Pay Rent + Deposit directly to the owner. Only the ₹199 platform fee goes to Kailnest.
+                  {ownerUpi && advance > 0 && (
+                    <a href={upiLink} style={{
+                      display: "block", textAlign: "center", padding: "10px", borderRadius: 10,
+                      background: "#16a34a", color: "#fff", fontWeight: 700, fontSize: 14, textDecoration: "none", marginBottom: 10
+                    }}>Open UPI app & pay ₹{advance.toLocaleString()}</a>
+                  )}
+                  <label style={{ fontSize: 12, fontWeight: 600, color: "#374151", display: "block", marginBottom: 4 }}>
+                    After paying, enter the 12-digit UPI Ref / UTR number
+                  </label>
+                  <input
+                    value={utr} inputMode="numeric" maxLength={12} placeholder="e.g. 412345678901"
+                    onChange={e => setUtr(e.target.value.replace(/\D/g, ""))}
+                    style={{ width: "100%", padding: "10px 12px", borderRadius: 10, border: "1px solid #bbf7d0", fontSize: 14, boxSizing: "border-box" }}
+                  />
+                  <div style={{ fontSize: 11, color: "#6b7280", marginTop: 6 }}>
+                    The owner will check this payment and confirm your booking.
                   </div>
                 </div>
               )}
 
-              <div style={{ fontWeight: 700, marginBottom: 8, fontSize: 13 }}>Pay via</div>
-              {["UPI / GPay / PhonePe", "Net Banking", "Credit / Debit Card", "Cash (Pay to Owner)"].map(method => (
-                <div key={method} onClick={() => setPayMethod(method)} style={{
-                  display: "flex", alignItems: "center", gap: 8,
-                  padding: "10px", marginBottom: 6, background: "#fff",
-                  borderRadius: 10, fontSize: 13, cursor: "pointer",
-                  border: payMethod === method ? "2px solid #6366f1" : "1px solid #e5e7eb"
-                }}>
-                  <input type="radio" checked={payMethod === method} readOnly />
-                  <span style={{ flex: 1 }}>
-                    {method === "UPI / GPay / PhonePe" && "📱 "}
-                    {method === "Net Banking" && "🏦 "}
-                    {method === "Credit / Debit Card" && "💳 "}
-                    {method === "Cash (Pay to Owner)" && "💵 "}
-                    {method}
-                  </span>
-                  {method === "Cash (Pay to Owner)" && (
-                    <span style={{ fontSize: 10, background: "#fef3c7", color: "#92400e", borderRadius: 6, padding: "2px 6px", fontWeight: 700 }}>OFFLINE</span>
-                  )}
-                </div>
-              ))}
-
-              {/* Cash warning */}
-              {payMethod === "Cash (Pay to Owner)" && (
+              {isCash && (
                 <div style={{ background: "#fffbeb", borderRadius: 10, padding: 10, marginTop: 6, border: "1px solid #fde68a" }}>
                   <div style={{ fontWeight: 700, fontSize: 12, color: "#92400e", marginBottom: 4 }}>⚠️ About Cash Payment:</div>
                   <div style={{ fontSize: 11, color: "#78350f", lineHeight: 1.6 }}>
-                    • Pay cash directly to the owner (on move-in day)<br />
-                    • Only the ₹199 platform fee needs to be paid online<br />
+                    • Pay cash directly to the owner<br />
                     • Always collect a receipt<br />
                     • Kailnest is not responsible for cash transactions
                   </div>
@@ -2311,19 +2430,18 @@ function BookingModal({ pg, onClose, onPay, ownerUpi, ownerQr }) {
                 flex: 1, padding: "12px", background: "#f3f4f6", border: "none",
                 borderRadius: 12, fontSize: 15, cursor: "pointer", fontWeight: 600
               }}>← Back</button>
-              <button onClick={handlePay} style={{
+              <button onClick={handlePay} disabled={!canConfirm} style={{
                 flex: 2, padding: "12px",
-                background: "linear-gradient(135deg, #6366f1, #8b5cf6)",
+                background: canConfirm ? "linear-gradient(135deg, #6366f1, #8b5cf6)" : "#d1d5db",
                 border: "none", borderRadius: 12, fontSize: 15, color: "#fff",
-                cursor: "pointer", fontWeight: 700
+                cursor: canConfirm ? "pointer" : "not-allowed", fontWeight: 700
               }}>
-                {payMethod === "Cash (Pay to Owner)"
-                  ? `Confirm Booking + Pay ₹199`
-                  : `Pay ₹${(pg.price + pg.deposit + 199).toLocaleString()}`}
+                {isCash ? "Confirm Booking" : "I have paid — Confirm"}
               </button>
             </div>
           </>
-        )}
+          );
+        })()}
 
         {step === 3 && (
           <div style={{ textAlign: "center", padding: "30px 0" }}>
@@ -2333,7 +2451,7 @@ function BookingModal({ pg, onClose, onPay, ownerUpi, ownerQr }) {
               Your booking at <strong>{pg.name}</strong> is confirmed.<br />
               {payMethod === "Cash (Pay to Owner)"
                 ? <>💵 <strong>Cash payment</strong> — pay the owner directly on move-in day.<br />Always collect a receipt!</>
-                : <>Owner will contact you within 2 hours.</>
+                : <>Your advance details were sent to the owner. They will verify the payment and confirm your booking.</>
               }
             </div>
           </div>
@@ -5883,15 +6001,25 @@ export default function PGFinderApp() {
     if (Notification.permission === "default") {
       Notification.requestPermission().catch(() => {});
     }
-    if (Notification.permission === "granted" && window.firebase?.messaging?.isSupported?.()) {
-      try {
+    if (
+      Notification.permission === "granted" &&
+      FCM_VAPID_KEY && !FCM_VAPID_KEY.startsWith("PASTE") &&
+      "serviceWorker" in navigator &&
+      window.firebase?.messaging?.isSupported?.()
+    ) {
+      navigator.serviceWorker.register("/firebase-messaging-sw.js").then(reg => {
         const messaging = firebase.messaging();
-        messaging.getToken().then(token => {
-          if (token && window.db) {
-            window.db.collection("users").doc(user.uid).update({ fcmToken: token }).catch(() => {});
-          }
-        }).catch(e => console.log("FCM token error:", e));
-      } catch (e) { console.log("Messaging init error:", e); }
+        // Show a notification when a push arrives while the app is open
+        messaging.onMessage(payload => {
+          const n = payload?.notification || {};
+          notifyUser(n.title || "Kailnest", n.body || "");
+        });
+        return messaging.getToken({ vapidKey: FCM_VAPID_KEY, serviceWorkerRegistration: reg });
+      }).then(token => {
+        if (token && window.db) {
+          window.db.collection("users").doc(user.uid).set({ fcmToken: token }, { merge: true }).catch(() => {});
+        }
+      }).catch(e => console.log("FCM setup error:", e));
     }
   }, [user?.uid]);
 
@@ -6413,6 +6541,8 @@ export default function PGFinderApp() {
           <>
             <div style={{ fontWeight: 800, fontSize: 18, marginBottom: 16 }}>My Bookings</div>
 
+            <MyBookingStatus user={user} />
+
             {bookings.length === 0 && (
               <div style={{ background: "#f0f0ff", borderRadius: 12, padding: 12, marginBottom: 14, border: "1px dashed #6366f1", fontSize: 13, color: "#4338ca" }}>
                 💡 Book a PG first to see it here. Or add demo booking below:
@@ -6693,6 +6823,8 @@ export default function PGFinderApp() {
               fontWeight: 700, cursor: "pointer", marginBottom: 10
             }}>📸 Add Photos & Video to Listing</button>
 
+            <OwnerBookingRequests user={user} />
+
             {/* Owner Notifications */}
             {ownerNotifications.length > 0 && (
               <div style={{ marginBottom: 14 }}>
@@ -6903,7 +7035,25 @@ export default function PGFinderApp() {
         <BookingModal pg={bookingPG} onClose={() => setBookingPG(null)}
           ownerUpi={bookingPG?.ownerUpi || ""}
           ownerQr={bookingPG?.ownerQr || null}
-          onPay={({ payMethod, cashPaid }) => {
+          onPay={({ payMethod, cashPaid, utr, amount, form: bf }) => {
+            try {
+              window.db && window.db.collection("bookings").add({
+                pgId: bookingPG.id || "",
+                pgName: bookingPG.name || "",
+                ownerId: bookingPG.ownerId || "",
+                ownerPhone: bookingPG.phone || "",
+                tenantUid: user?.uid || "",
+                tenantName: (bf && bf.name) || user?.name || "",
+                tenantPhone: (bf && bf.phone) || user?.phone || "",
+                moveIn: (bf && bf.moveIn) || "",
+                roomType: (bf && bf.roomType) || "",
+                payMethod,
+                utr: utr || "",
+                amount: amount || 0,
+                status: payMethod === "Cash (Pay to Owner)" ? "cash_pending" : "awaiting_owner_confirmation",
+                createdAt: new Date().toISOString(),
+              }).catch(e => console.log("Booking save error:", e));
+            } catch (e) { console.log("Booking save error:", e); }
             const newBooking = {
               ...bookingPG,
               payMethod,
@@ -6926,7 +7076,7 @@ export default function PGFinderApp() {
                 id: Date.now(),
                 type: "online_paid",
                 pgName: bookingPG.name,
-                message: `New booking confirmed! Online payment received via ${payMethod}.`,
+                message: `New booking! Tenant says ₹${(amount || 0).toLocaleString()} advance was paid to your UPI (Ref ${utr || "-"}). Check your UPI app and confirm in Booking Requests.`,
                 time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
                 read: false,
               }]);
